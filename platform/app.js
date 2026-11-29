@@ -1,9 +1,10 @@
-// Staff portal: who is signed in comes from oauth2-proxy's /oauth2/userinfo, the tiles from apps.json.
+// Staff portal: who is signed in comes from oauth2-proxy's /oauth2/userinfo, the tiles from apps.json,
+// which nginx answers with only the tiles this user may see (njs/tiles.js, same rule as heldRole below).
 // oauth2-proxy's keycloak-oidc provider lists every Keycloak role of the access token in `groups`:
 // realm roles as "role:<role>", client roles as "role:<client>:<role>".
 // A tile's "access" is "any" or { client, roles }: shown to users holding any of those client roles,
 // with the first one they hold (roles are listed highest first) as its badge.
-// Hiding a tile is convenience only: each app checks access itself.
+// Each app still checks access itself.
 
 function heldRole(access, groups) {
 	if (access === "any") return "";
