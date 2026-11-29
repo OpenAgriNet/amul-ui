@@ -435,5 +435,6 @@
       "inappropriate": "Language or tone is inappropriate",
       "other": "Other issue"
     }
-  }
+  },
+  "errorMessage": "Sorry, I'm having some trouble answering your question right now. Please try again in a little while."
 }
