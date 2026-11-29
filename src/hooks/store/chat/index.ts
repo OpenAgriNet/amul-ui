@@ -265,6 +265,23 @@ function makeAssistantMessage(text: string, isError = false, showListenRow = fal
 	};
 }
 
+// What the farmer sees when a question gets no answer: the request failed, or
+// the stream ended without any text. The backend sends the same line when the
+// model fails, so a farmer sees one message in their language either way.
+function errorMessageFor(language: string | undefined): string {
+	const tData = translations[language || "en"] || translations["en"];
+	return tData.errorMessage || translations["en"].errorMessage;
+}
+
+// The no-answer message for a question, replacing any blank card a whitespace
+// chunk left for it.
+function withNoAnswerMessage(messages: ChatMessage[], language: string | undefined, questionId: string, questionText: string): ChatMessage[] {
+	const kept = messages.filter(
+		(m) => !(m.role === "assistant" && m.type === "card" && m.questionId === questionId && !m.body.trim())
+	);
+	return [...kept, { ...makeAssistantMessage(errorMessageFor(language), true), questionId, questionText }];
+}
+
 function normalizeAssistantBodyForDisplay(text: string): string {
 	// Backend guardrail prefixes milk-collection payloads with a success line.
 	// Remove that prefix so the chat starts directly with markdown sections/tables.
@@ -447,6 +464,10 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 			console.warn("Telemetry failed (question event)", e);
 		}
 
+		// Whether any answer text reached the screen, and whether the answer
+		// stream has ended, for the no-answer cases below.
+		let receivedText = false;
+		let answerEnded = false;
 		try {
 			let wireText = "";
 			let streamingText = "";
@@ -463,6 +484,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 					const parsed = parseChatWire(wireText);
 					streamingText = parsed.text;
 					streamedArtifacts = parsed.artifacts;
+					if (streamingText.trim() || streamedArtifacts.length > 0) receivedText = true;
 					if (parsed.suggestions.length > 0) inlineSuggestions = parsed.suggestions;
 
 					set((state) => {
@@ -485,6 +507,17 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 				environment.doctorPersonaSelectorEnabled ? persona : undefined,
 			);
 			if (isTurnStale()) return;
+			answerEnded = true;
+
+			if (!receivedText) {
+				// The stream ended with no answer: say so instead of showing nothing.
+				set((state) => ({
+					messages: withNoAnswerMessage(state.messages, language, questionId, trimmed),
+					isAssistantTyping: false
+				}));
+				try { telemetry.logErrorEvent(questionId, currentSession, "Empty answer stream"); } catch (e) { console.warn("Telemetry failed (error event)", e); }
+				return;
+			}
 
 			set((state) => {
 				const lastMsg = state.messages[state.messages.length - 1];
@@ -536,7 +569,16 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 				}));
 				try { telemetry.logErrorEvent(questionId, currentSession, "Rate limit error (429)"); } catch (e) { console.warn("Telemetry failed (error event)", e); }
 			} else {
-				set({ toast: { message: "Sorry, there was an error processing your request. Please try again.", type: "error" } });
+				if (answerEnded) {
+					// The answer is on screen; only the follow-up suggestions failed.
+				} else if (receivedText) {
+					// Part of an answer is on screen: keep it, and say the rest failed.
+					set({ toast: { message: errorMessageFor(language), type: "error" } });
+				} else {
+					set((state) => ({
+						messages: withNoAnswerMessage(state.messages, language, questionId, trimmed)
+					}));
+				}
 				try { telemetry.logErrorEvent(questionId, currentSession, String(error)); } catch (e) { console.warn("Telemetry failed (error event)", e); }
 			}
 		}
