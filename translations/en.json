@@ -523,5 +523,6 @@
       "SCHEMES_UNAVAILABLE": "Scheme details are not available right now. Please try again shortly.",
       "SCHEME_ACCESS_CHANGED": "This scheme is no longer available for your account. Please ask again."
     }
-  }
+  },
+  "errorMessage": "Sorry, I'm having some trouble answering your question right now. Please try again in a little while."
 }
