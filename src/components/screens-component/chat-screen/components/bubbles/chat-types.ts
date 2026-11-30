@@ -25,6 +25,8 @@ export type CardMessage = MessageBase & {
 	actions?: { id: string; label: string }[];
 	showListenRow?: boolean;
 	isError?: boolean;
+	// X-Trace-Id of the chat response: a feedback on the answer names its turn with it (AMUL-127).
+	traceId?: string;
 	artifacts?: import("@/lib/chat-artifacts").ChatArtifact[];
 };
 

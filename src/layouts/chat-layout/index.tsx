@@ -156,7 +156,7 @@ function ChatLayout() {
 					isTranscribing={isTranscribing}
 					isAssistantTyping={isAssistantTyping}
 					suggestions={isOnQuestionList ? [] : suggestions}
-					onSuggestionClick={(text: string) => sendText(text, language)}
+					onSuggestionClick={(text: string) => sendText(text, language, "suggestion")}
 					topAction={questionListToggle}
 					micHint={messages.length > 0 ? undefined : (t("chatMicHint") as string)}
 					footerNote={t("disclaimerText") as string}
