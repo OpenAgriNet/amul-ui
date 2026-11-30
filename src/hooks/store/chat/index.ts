@@ -306,6 +306,23 @@ function makeAssistantMessage(text: string, isError = false, showListenRow = fal
 	};
 }
 
+// What the farmer sees when a question gets no answer: the request failed, or
+// the stream ended without any text. The backend sends the same line when the
+// model fails, so a farmer sees one message in their language either way.
+function errorMessageFor(language: string | undefined): string {
+	const tData = translations[language || "en"] || translations["en"];
+	return tData.errorMessage || translations["en"].errorMessage;
+}
+
+// The no-answer message for a question, replacing any blank card a whitespace
+// chunk left for it.
+function withNoAnswerMessage(messages: ChatMessage[], language: string | undefined, questionId: string, questionText: string): ChatMessage[] {
+	const kept = messages.filter(
+		(m) => !(m.role === "assistant" && m.type === "card" && m.questionId === questionId && !m.body.trim())
+	);
+	return [...kept, { ...makeAssistantMessage(errorMessageFor(language), true), questionId, questionText }];
+}
+
 function normalizeAssistantBodyForDisplay(text: string): string {
 	// Backend guardrail prefixes milk-collection payloads with a success line.
 	// Remove that prefix so the chat starts directly with markdown sections/tables.
@@ -350,6 +367,8 @@ type AguiTurnContext = {
 type AguiTextFallback = {
 	onTextChunk?: (chunk: string) => void;
 	onTraceId?: (traceId: string) => void;
+	/** The reply put something on screen: answer text, a control, or an error toast. */
+	onReply?: () => void;
 };
 /* eslint-enable no-unused-vars */
 
@@ -381,13 +400,17 @@ async function runAguiTurn(operation: ChatOperation, ctx: AguiTurnContext, fallb
 			}
 			case "TEXT_MESSAGE_CONTENT":
 				updateMessage(String(e.messageId), (m) => (m.type === "card" ? { ...m, body: m.body + String(e.delta ?? "") } : m));
+				if (String(e.delta ?? "").trim()) fallback.onReply?.();
 				break;
 			case "TEXT_MESSAGE_END":
 				updateMessage(String(e.messageId), (m) => (m.type === "card" ? { ...m, showListenRow: true } : m));
 				break;
 			case "STATE_SNAPSHOT": {
 				const next = readAmulUiSnapshot(e.snapshot);
-				if (next) store.setState((state) => ({ amulUi: applySnapshot(state.amulUi, next) }));
+				if (!next) break;
+				// A newer snapshot adds or updates controls, which is a reply too.
+				if (next.state_revision > store.getState().amulUi.state_revision) fallback.onReply?.();
+				store.setState((state) => ({ amulUi: applySnapshot(state.amulUi, next) }));
 				break;
 			}
 			case "CUSTOM": {
@@ -401,6 +424,7 @@ async function runAguiTurn(operation: ChatOperation, ctx: AguiTurnContext, fallb
 					store.setState({
 						toast: { message: aguiErrorText(translations, ctx.language, value?.error?.code, value?.error?.message), type: "error" }
 					});
+					fallback.onReply?.();
 				}
 				break;
 			}
@@ -409,6 +433,7 @@ async function runAguiTurn(operation: ChatOperation, ctx: AguiTurnContext, fallb
 				store.setState({
 					toast: { message: aguiErrorText(translations, ctx.language, e.code, e.message ? String(e.message) : null), type: "error" }
 				});
+				fallback.onReply?.();
 				break;
 			default:
 				break;
@@ -636,6 +661,10 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 			console.warn("Telemetry failed (question event)", e);
 		}
 
+		// Whether any answer text reached the screen, and whether the answer
+		// stream has ended, for the no-answer cases below.
+		let receivedText = false;
+		let answerEnded = false;
 		try {
 			let wireText = "";
 			let streamingText = "";
@@ -648,6 +677,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 					const parsed = parseChatWire(wireText);
 					streamingText = parsed.text;
 					streamedArtifacts = parsed.artifacts;
+					if (streamingText.trim() || streamedArtifacts.length > 0) receivedText = true;
 					if (parsed.suggestions.length > 0) inlineSuggestions = parsed.suggestions;
 
 					set((state) => {
@@ -672,7 +702,12 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 				replyFormat = await runAguiTurn(
 					{ kind: "message", text: trimmed },
 					{ language, sessionId: currentSession, persona, questionId, questionText: trimmed, isStale: isTurnStale },
-					{ onTextChunk: onChunk, onTraceId: (id) => { traceId = id; } }
+					{
+						onTextChunk: onChunk,
+						onTraceId: (id) => { traceId = id; },
+						// AG-UI text and controls arrive as events, not chunks: they count as an answer too.
+						onReply: () => { receivedText = true; }
+					}
 				);
 			} else {
 				await apiService.sendUserQuery(
@@ -688,6 +723,17 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 				);
 			}
 			if (isTurnStale()) return;
+			answerEnded = true;
+
+			if (!receivedText) {
+				// The stream ended with no answer: say so instead of showing nothing.
+				set((state) => ({
+					messages: withNoAnswerMessage(state.messages, language, questionId, trimmed),
+					isAssistantTyping: false
+				}));
+				try { telemetry.logErrorEvent(questionId, currentSession, "Empty answer stream"); } catch (e) { console.warn("Telemetry failed (error event)", e); }
+				return;
+			}
 
 			set((state) => {
 				const lastMsg = state.messages[state.messages.length - 1];
@@ -741,12 +787,19 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 				try { telemetry.logErrorEvent(questionId, currentSession, "Rate limit error (429)"); } catch (e) { console.warn("Telemetry failed (error event)", e); }
 			} else {
 				const aguiBody = error instanceof ChatRequestError ? error.body : null;
-				set({
-					toast: {
-						message: aguiBody ? aguiErrorText(translations, language, aguiBody.error.code, aguiBody.error.message) : GENERIC_CHAT_ERROR,
-						type: "error"
-					}
-				});
+				if (aguiBody) {
+					// The AG-UI request was refused: its error code says why, in the farmer's language.
+					set({ toast: { message: aguiErrorText(translations, language, aguiBody.error.code, aguiBody.error.message), type: "error" } });
+				} else if (answerEnded) {
+					// The answer is on screen; only the follow-up suggestions failed.
+				} else if (receivedText) {
+					// Part of an answer is on screen: keep it, and say the rest failed.
+					set({ toast: { message: errorMessageFor(language), type: "error" } });
+				} else {
+					set((state) => ({
+						messages: withNoAnswerMessage(state.messages, language, questionId, trimmed)
+					}));
+				}
 				try { telemetry.logErrorEvent(questionId, currentSession, String(error)); } catch (e) { console.warn("Telemetry failed (error event)", e); }
 			}
 		}

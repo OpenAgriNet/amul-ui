@@ -514,5 +514,6 @@
       "AI_BOOKING_UNCONFIRMED": "The booking could not be confirmed. Please don't book again right away.",
       "AI_BOOKING_ALREADY_REQUESTED": "A booking has already been requested."
     }
-  }
+  },
+  "errorMessage": "Sorry, I'm having some trouble answering your question right now. Please try again in a little while."
 }

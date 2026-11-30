@@ -14,5 +14,21 @@
 		"url": "https://grafana.prod.amulai.in/login/generic_oauth",
 		"thumbnail": "thumbs/grafana.webp",
 		"access": { "client": "grafana", "roles": ["admin", "editor", "viewer"] }
+	},
+	{
+		"id": "langfuse",
+		"name": "Langfuse",
+		"description": "LLM traces and evals: every agent turn, its tool calls and its quality scores.",
+		"url": "https://langfuse.prod.amulai.in",
+		"thumbnail": "thumbs/langfuse.webp",
+		"access": { "client": "langfuse", "roles": ["access"] }
+	},
+	{
+		"id": "docs",
+		"name": "Docs",
+		"description": "What Sarlaben can do, how each flow works and the service map behind it.",
+		"url": "https://docs.amulai.in",
+		"thumbnail": "thumbs/docs.webp",
+		"access": "any"
 	}
 ]
