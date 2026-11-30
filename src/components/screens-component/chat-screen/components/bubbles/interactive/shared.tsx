@@ -28,6 +28,25 @@ export function formatRupees(value: number): string {
 	return `₹${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 }).format(value)}`;
 }
 
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * "1 Oct 2026" in the chat language's month names, Latin digits. A browser
+ * without month names for the language prints "2026 M12 5" instead (seen for
+ * Punjabi), so that language falls back to Indian English.
+ */
+export function dateFormat(language: string, withYear = true): Intl.DateTimeFormat {
+	const cacheKey = `${language}:${withYear}`;
+	const cached = dateFormats.get(cacheKey);
+	if (cached) return cached;
+	const options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", ...(withYear && { year: "numeric" }), numberingSystem: "latn" };
+	let format = new Intl.DateTimeFormat(`${language}-IN`, options);
+	const month = format.formatToParts(new Date(2026, 11, 5)).find((part) => part.type === "month")?.value ?? "";
+	if (/^M?\d+$/.test(month)) format = new Intl.DateTimeFormat("en-IN", options);
+	dateFormats.set(cacheKey, format);
+	return format;
+}
+
 /**
  * "1 Oct 2026" in the chat language's month names. Takes ISO dates and the
  * provider's DD-MM-YYYY (detail rows keep it); anything else is shown as sent.
@@ -36,12 +55,7 @@ export function formatDate(value: string, language: string, withYear = true): st
 	const date = parseProviderDate(value);
 	if (!date) return value;
 	try {
-		return new Intl.DateTimeFormat(`${language}-IN`, {
-			day: "numeric",
-			month: "short",
-			...(withYear && { year: "numeric" }),
-			numberingSystem: "latn"
-		}).format(date);
+		return dateFormat(language, withYear).format(date);
 	} catch {
 		return value;
 	}

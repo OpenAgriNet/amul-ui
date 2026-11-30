@@ -1,6 +1,6 @@
 import { type FactValue, localName, placeOf, toNumber } from "@/lib/agui/listings";
 import type { ListingSource } from "@/lib/agui/types";
-import { formatNumber, formatRupees } from "./shared";
+import { dateFormat, formatNumber, formatRupees } from "./shared";
 
 // Turns #641 source facts into labelled rows. Labels are ours (agui.listing.*);
 // values keep the source's numbers and units. Missing facts are already gone.
@@ -42,7 +42,7 @@ export function formatWhen(value: FactValue | number, language: string): string 
 	const date = typeof value === "number" ? new Date(value * 1000) : new Date(String(value));
 	if (Number.isNaN(date.getTime())) return String(value);
 	try {
-		return new Intl.DateTimeFormat(`${language}-IN`, { day: "numeric", month: "short", year: "numeric", numberingSystem: "latn" }).format(date);
+		return dateFormat(language).format(date);
 	} catch {
 		return String(value);
 	}
