@@ -620,5 +620,6 @@
       "INVALID_LISTING": "That listing is not in these results any more. Please search again.",
       "INVALID_FILTERS": "Some filters are not supported. Please check them and try again."
     }
-  }
+  },
+  "errorMessage": "Sorry, I'm having some trouble answering your question right now. Please try again in a little while."
 }
