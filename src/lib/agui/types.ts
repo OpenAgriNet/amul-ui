@@ -4,6 +4,7 @@
 // JSON Schema, regenerate or check these against it.
 
 import type { ChatArtifact } from "@/lib/chat-artifacts";
+import type { InputMethod } from "@/lib/input-method";
 
 export type ChatFormat = "agui-v1" | "text-v1";
 
@@ -73,7 +74,7 @@ export type AguiRequestBody = {
 
 /** The one thing a request carries: a new message, a pick, or a command. */
 export type ChatOperation =
-	| { kind: "message"; text: string; inputMethod?: string }
+	| { kind: "message"; text: string; inputMethod?: InputMethod }
 	| { kind: "ui_action"; action: UIAction }
 	| { kind: "command"; command: ChatCommand };
 

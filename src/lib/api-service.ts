@@ -1,6 +1,7 @@
 import axios, { AxiosInstance, AxiosResponse } from 'axios';
 import { environment } from '@/lib/config/environment';
 import type { ChatPersona } from '@/lib/chat-persona';
+import type { InputMethod } from '@/lib/input-method';
 
 export interface LocationData {
   latitude: number;
@@ -156,7 +157,8 @@ class ApiService {
     targetLang: string,
     onStreamData?: (data: string) => void,
     persona?: ChatPersona,
-    onTraceId?: (traceId: string) => void
+    onTraceId?: (traceId: string) => void,
+    inputMethod?: InputMethod
   ): Promise<ChatResponse> {
     try {
       this.refreshAuthToken();
@@ -172,6 +174,8 @@ class ApiService {
         source_lang: resolvedSourceLang,
         target_lang: resolvedTargetLang,
         ...(persona && { persona }),
+        // AMUL-127: how the farmer entered the question, recorded on the turn (amul.input_method).
+        ...(inputMethod && { input_method: inputMethod }),
         ...(this.locationData && { location: `${this.locationData.latitude},${this.locationData.longitude}` })
       };
 

@@ -3,6 +3,7 @@ import type { ChatMessage, TextMessage } from "@/components/screens-component/ch
 
 import { fetchSuggestions, type Suggestion } from "@/components/screens-component/chat-screen/api/suggestions-api";
 import apiService from "@/lib/api-service";
+import type { InputMethod } from "@/lib/input-method";
 import { getUiFlags, loadUiFlags } from "@/lib/ui-flags";
 import { resolveChatPersona, type ChatPersona } from "@/lib/chat-persona";
 import * as telemetry from "@/lib/telemetry";
@@ -73,6 +74,8 @@ type ChatStore = {
 	messages: ChatMessage[];
 	quickActions: QuickAction[];
 	draft: string;
+	// The draft holds a transcription (AMUL-127): sent as speech_to_text, edited or not.
+	draftFromSpeech: boolean;
 	suggestions: Suggestion[];
 	isAssistantTyping: boolean;
 	isListening: boolean;
@@ -91,7 +94,9 @@ type ChatStore = {
 	cancelAiBooking: (componentId: string, workflowId: string, language: string) => Promise<void>;
 	setPersona: (persona: ChatPersona) => void;
 	initializeSession: (user: any) => void;
-	sendText: (text: string, language: string) => Promise<void>;
+	// inputMethod: how the farmer entered it (AMUL-127); omitted for the composer, where
+	// the draft says whether it was spoken or typed.
+	sendText: (text: string, language: string, inputMethod?: InputMethod) => Promise<void>;
 	sendAudio: (blob: Blob, sessionId: string, language: string) => Promise<void>;
 	sendQuickAction: (id: string, language: string) => void;
 	sendQuickReply: (payload: string, language: string) => void;
@@ -501,6 +506,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 	messages: [],
 	quickActions: [],
 	draft: "",
+	draftFromSpeech: false,
 	suggestions: [],
 	isAssistantTyping: false,
 	isListening: false,
@@ -552,7 +558,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         };
     },
 
-	setDraft: (value) => set(() => ({ draft: value })),
+	setDraft: (value) => set((state) => ({ draft: value, draftFromSpeech: value.trim() ? state.draftFromSpeech : false })),
 
 	setPersona: (persona) => {
 		// Only the flagged-on build has a selector to call this; ignore anything
@@ -565,6 +571,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 			sessionId: sid,
 			messages: [],
 			draft: "",
+			draftFromSpeech: false,
 			suggestions: [],
 			isAssistantTyping: false,
 			isListening: false,
@@ -606,6 +613,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 		set(() => ({
 			messages: [],
 			draft: "",
+			draftFromSpeech: false,
 			suggestions: [],
 			isAssistantTyping: false,
 			isListening: false,
@@ -626,9 +634,10 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 	},
 	closeQuestionList: () => set({ showQuestionList: false }),
 
-	sendText: async (text, language) => {
+	sendText: async (text, language, inputMethod) => {
 		const trimmed = text.trim();
 		if (!trimmed) return;
+		const method: InputMethod = inputMethod ?? (get().draftFromSpeech ? "speech_to_text" : "typed");
 
 		const questionId = uuidv4(); // Generate early to attach to message
 		const userMessage = makeUserMessage(trimmed);
@@ -637,6 +646,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 		set((state) => ({
 			messages: [...state.messages, userMessage],
 			draft: "",
+			draftFromSpeech: false,
 			suggestions: [],
 			isAssistantTyping: true,
 			showQuestionList: false
@@ -700,7 +710,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 			let replyFormat: ChatFormat = "text-v1";
 			if (shouldUseAguiTransport()) {
 				replyFormat = await runAguiTurn(
-					{ kind: "message", text: trimmed },
+					{ kind: "message", text: trimmed, inputMethod: method },
 					{ language, sessionId: currentSession, persona, questionId, questionText: trimmed, isStale: isTurnStale },
 					{
 						onTextChunk: onChunk,
@@ -719,7 +729,8 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 					getUiFlags().doctorPersonaSelector ? persona : undefined,
 					(id) => {
 						traceId = id;
-					}
+					},
+					method
 				);
 			}
 			if (isTurnStale()) return;
@@ -863,6 +874,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 			if (transcription && transcription.text) {
 				set((state) => ({
 					draft: state.draft ? `${state.draft} ${transcription.text}` : transcription.text,
+					draftFromSpeech: true,
 					isTranscribing: false
 				}));
 				set({ toast: { message: "Transcribed successfully", type: "success" } });
@@ -880,11 +892,11 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 	sendQuickAction: (id, language) => {
 		const action = get().quickActions.find((qa) => qa.id === id);
 		if (!action || action.kind === "open_faq_panel") return;
-		get().sendText(action.prompt, language);
+		get().sendText(action.prompt, language, "home_question");
 	},
 
 	sendQuickReply: (payload, language) => {
-		get().sendText(payload, language);
+		get().sendText(payload, language, "suggestion");
 	},
 
 	generateQuickActions: (t) => {
@@ -930,7 +942,8 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 				feedbackType,
 				questionText,
 				responseText,
-				feedbackMeta
+				feedbackMeta,
+				msg.type === 'card' ? msg.traceId : undefined
 			);
 			telemetry.endTelemetry();
 		} catch (e) {

@@ -377,6 +377,7 @@ export const logFeedbackEvent = (
   questionText: string,
   responseText: string,
   meta?: FeedbackMeta,
+  traceId?: string,
 ) => {
   const feedbackDetails: Record<string, unknown> = {
     feedbackText,
@@ -407,6 +408,8 @@ export const logFeedbackEvent = (
     type: "CHOOSE",
     target: target,
     sid: sessionId,
+    // AMUL-127: the answer's turn (its X-Trace-Id), so the rating is scored on that turn.
+    ...(traceId && { trace_id: traceId }),
     channel: "AmulAI-" + getHostUrl(),
   };
 
