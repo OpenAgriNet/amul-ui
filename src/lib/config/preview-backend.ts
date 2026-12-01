@@ -4,20 +4,24 @@
  * A preview backend runs one amul-oan-api pull request at https://<name>-backend.dev.amulai.in and
  * is listed by the previews panel. A tester picks one in the dev UI; the choice lives in this
  * browser's localStorage only, so it never changes what anyone else sees. It shows only on our own
- * pages (the dev UI at dev.amulai.in or chat.dev.amulai.in, or a local run), never on Amul's
- * domains such as dev-amulmitra.amul.com nor inside another site's frame, and only in a build that
+ * pages (the dev UI at dev.amulai.in or chat.dev.amulai.in, a frontend preview at
+ * pr-<number>-frontend.dev.amulai.in, or a local run), never on Amul's domains such as
+ * dev-amulmitra.amul.com nor inside another site's frame, and only in a build that
  * uses the dev API: one that names https://api.dev.amulai.in (as the dev UI is built), or the dev UI
  * at https://dev.amulai.in calling its own /api (no API base URL). Prod, and local dev through the
  * Vite proxy (no base URL, on localhost), ignore the switch entirely, whatever is stored. Anywhere
  * it does not show, the app stays on dev.
  *
  * The API base URL is read once when the app loads, so a change takes effect on the next reload.
+ * A link can pick the backend too: ?backend=<preview name>, or ?backend=dev.
  */
 
 export const DEV_API_ORIGIN = "https://api.dev.amulai.in";
 export const DEV_UI_ORIGIN = "https://dev.amulai.in";
 export const PREVIEW_LIST_URL = "https://previews.dev.amulai.in/api/backends";
 export const PREVIEW_STORAGE_KEY = "dev_preview_backend";
+/** ?backend=<preview name> (or dev) in a link picks this browser's backend, as the switch does. */
+export const BACKEND_PARAM = "backend";
 
 const PREVIEW_HOST_SUFFIX = "-backend.dev.amulai.in";
 // The rule the server uses for preview names: lowercase letters, digits, single dashes, 40 chars.
@@ -68,11 +72,14 @@ const SWITCH_PAGE_HOSTS = new Set([
 	"localhost",
 	"127.0.0.1"
 ]);
+// A frontend preview: one amul-ui pull request, built like the dev UI, at its own address.
+const FRONTEND_PREVIEW_HOST = /^pr-[1-9]\d{0,6}-frontend\.dev\.amulai\.in$/;
 
-/** True for a page of ours: the dev UI, its chat address, or a local run. */
+/** True for a page of ours: the dev UI, its chat address, a frontend preview, or a local run. */
 export function isOwnPage(origin: string): boolean {
 	try {
-		return SWITCH_PAGE_HOSTS.has(new URL(origin).hostname);
+		const host = new URL(origin).hostname;
+		return SWITCH_PAGE_HOSTS.has(host) || FRONTEND_PREVIEW_HOST.test(host);
 	} catch {
 		return false;
 	}
@@ -141,14 +148,69 @@ export function writeSelectedPreview(
 	}
 }
 
+/** This page's query string, and a way to take ?backend= out of the address bar. */
+export type PageAddress = { search: string; dropBackend(): void };
+
+/** This page's address, or null outside a browser or when it cannot be read. */
+function pageAddress(): PageAddress | null {
+	try {
+		if (typeof window === "undefined" || !window.location || !window.history) return null;
+		return {
+			search: window.location.search,
+			dropBackend() {
+				const url = new URL(window.location.href);
+				url.searchParams.delete(BACKEND_PARAM);
+				window.history.replaceState(window.history.state, "", url.toString());
+			}
+		};
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Applies ?backend=<preview name> (or ?backend=dev) from a link as this browser's choice, then
+ * takes it out of the address, so a reload or a copy of the address later does not pick it again.
+ * A name that is not a preview name is ignored. Whether the preview is up is checked by the switch,
+ * which goes back to dev when it is not.
+ */
+export function takeBackendFromAddress(
+	storage: (ReadableStorage & WritableStorage) | null | undefined,
+	address: PageAddress | null = pageAddress()
+): void {
+	if (!storage || !address) return;
+	let value: string | null;
+	try {
+		value = new URLSearchParams(address.search).get(BACKEND_PARAM);
+	} catch {
+		return;
+	}
+	if (value === null) return;
+	if (value === "dev") writeSelectedPreview(storage, null);
+	else if (isValidPreviewName(value)) writeSelectedPreview(storage, value);
+	try {
+		address.dropBackend();
+	} catch {
+		// the address keeps it: harmless, the choice is stored either way
+	}
+}
+
 /** The API base URL this browser should use: the picked preview in a dev build, else unchanged. */
 export function resolveApiBaseUrl(
 	apiBaseUrl: string,
-	storage: ReadableStorage | null | undefined,
+	storage: (ReadableStorage & Partial<WritableStorage>) | null | undefined,
 	origin: string = pageOrigin(),
-	framed: boolean = isFramed()
+	framed: boolean = isFramed(),
+	address: PageAddress | null = pageAddress()
 ): string {
 	if (!isPreviewSwitchEnabled(apiBaseUrl, origin, framed)) return apiBaseUrl;
+	if (
+		storage &&
+		typeof storage.setItem === "function" &&
+		typeof storage.removeItem === "function"
+	) {
+		takeBackendFromAddress(storage as ReadableStorage & WritableStorage, address);
+	}
 	const name = readSelectedPreview(storage);
 	return name ? previewBackendUrl(name) : apiBaseUrl;
 }

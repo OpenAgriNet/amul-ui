@@ -185,6 +185,78 @@ describe("resolveApiBaseUrl", () => {
 	});
 });
 
+describe("frontend previews", () => {
+	const FRONTEND = "https://pr-25-frontend.dev.amulai.in";
+
+	it("shows the switch on a frontend preview built with the dev API", () => {
+		expect(isPreviewSwitchEnabled(DEV_API_ORIGIN, FRONTEND, false)).toBe(true);
+		const storage = memoryStorage({ [PREVIEW_STORAGE_KEY]: "pr-588" });
+		expect(resolveApiBaseUrl(DEV_API_ORIGIN, storage, FRONTEND, false, null)).toBe(
+			"https://pr-588-backend.dev.amulai.in"
+		);
+	});
+
+	it("not on look-alike addresses, nor without the dev API", () => {
+		for (const origin of [
+			"https://pr-25-frontend.dev.amulai.in.evil.example",
+			"https://pr-x-frontend.dev.amulai.in",
+			"https://pr-0-frontend.dev.amulai.in",
+			"https://frontend.dev.amulai.in",
+			"https://pr-25-backend.dev.amulai.in"
+		]) {
+			expect(isPreviewSwitchEnabled(DEV_API_ORIGIN, origin, false)).toBe(false);
+		}
+		expect(isPreviewSwitchEnabled("", FRONTEND, false)).toBe(false); // only the dev UI calls its own /api
+		expect(isPreviewSwitchEnabled(DEV_API_ORIGIN, FRONTEND, true)).toBe(false); // framed
+	});
+});
+
+describe("?backend= in a link", () => {
+	function address(search: string) {
+		return { search, dropBackend: vi.fn() };
+	}
+
+	it("picks that preview and takes the parameter out of the address", () => {
+		const storage = memoryStorage();
+		const link = address("?x=1&backend=pr-588");
+		expect(resolveApiBaseUrl(DEV_API_ORIGIN, storage, DEV_UI_ORIGIN, false, link)).toBe(
+			"https://pr-588-backend.dev.amulai.in"
+		);
+		expect(storage.data.get(PREVIEW_STORAGE_KEY)).toBe("pr-588");
+		expect(link.dropBackend).toHaveBeenCalled();
+	});
+
+	it("dev goes back to dev", () => {
+		const storage = memoryStorage({ [PREVIEW_STORAGE_KEY]: "pr-588" });
+		expect(
+			resolveApiBaseUrl(DEV_API_ORIGIN, storage, DEV_UI_ORIGIN, false, address("?backend=dev"))
+		).toBe(DEV_API_ORIGIN);
+		expect(storage.data.has(PREVIEW_STORAGE_KEY)).toBe(false);
+	});
+
+	it("ignores a name that is not a preview's, and still drops it", () => {
+		const storage = memoryStorage({ [PREVIEW_STORAGE_KEY]: "pr-588" });
+		const link = address("?backend=evil.example%2Fx");
+		expect(resolveApiBaseUrl(DEV_API_ORIGIN, storage, DEV_UI_ORIGIN, false, link)).toBe(
+			"https://pr-588-backend.dev.amulai.in"
+		);
+		expect(link.dropBackend).toHaveBeenCalled();
+	});
+
+	it("does nothing where the switch does not show, or without the parameter", () => {
+		const storage = memoryStorage();
+		const link = address("?backend=pr-588");
+		expect(
+			resolveApiBaseUrl(DEV_API_ORIGIN, storage, "https://dev-amulmitra.amul.com", false, link)
+		).toBe(DEV_API_ORIGIN);
+		expect(storage.data.size).toBe(0);
+		expect(link.dropBackend).not.toHaveBeenCalled();
+		const none = address("?x=1");
+		resolveApiBaseUrl(DEV_API_ORIGIN, storage, DEV_UI_ORIGIN, false, none);
+		expect(none.dropBackend).not.toHaveBeenCalled();
+	});
+});
+
 describe("readSelectedPreview / writeSelectedPreview", () => {
 	it("saves, reads and clears a choice", () => {
 		const storage = memoryStorage();
