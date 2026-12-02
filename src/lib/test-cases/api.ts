@@ -44,12 +44,13 @@ async function toError(response: Response): Promise<TestCaseApiError> {
 
 // fetch(), not the axios client, so a 401 shows the error here instead of sending the
 // page to /error and losing the draft.
-export async function testCaseRequest<T>(path: string, body?: unknown): Promise<T> {
+// A body makes it a POST unless method says otherwise (PUT for an edit).
+export async function testCaseRequest<T>(path: string, body?: unknown, method?: "PUT"): Promise<T> {
 	const token = apiService.getBearerToken();
 	let response: Response;
 	try {
 		response = await fetch(`${environment.apiUrl}${path}`, {
-			method: body === undefined ? "GET" : "POST",
+			method: method ?? (body === undefined ? "GET" : "POST"),
 			headers: {
 				Accept: "application/json",
 				Authorization: token ? `Bearer ${token}` : "NA",

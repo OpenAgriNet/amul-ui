@@ -128,7 +128,8 @@ export function mergeChatTurns(
 	});
 }
 
-export function validateDraft(draft: TestCaseDraft): TestCaseIssue[] {
+// answersInARow: allowed when editing a case from a chat, where the bot may answer twice.
+export function validateDraft(draft: TestCaseDraft, options: { answersInARow?: boolean } = {}): TestCaseIssue[] {
 	const issues: TestCaseIssue[] = [];
 	const turns = activeTurns(draft);
 	const exchanges = turns.filter((turn) => turn.role === "user").length;
@@ -152,7 +153,7 @@ export function validateDraft(draft: TestCaseDraft): TestCaseIssue[] {
 			if (turn.role === "user" && next?.role === "user") {
 				issues.push({ level: "error", message: "A farmer question has no answer. Add its answer or leave it out.", turnId: turn.id });
 			}
-			if (draft.source !== "chat" && turn.role === "assistant" && turns[index - 1]?.role === "assistant") {
+			if (draft.source !== "chat" && !options.answersInARow && turn.role === "assistant" && turns[index - 1]?.role === "assistant") {
 				issues.push({ level: "error", message: "Two answers in a row. Give each question one answer.", turnId: turn.id });
 			}
 		});

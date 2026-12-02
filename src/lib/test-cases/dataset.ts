@@ -1,9 +1,9 @@
 import { testCaseRequest } from "./api";
 import type { TestCaseOption, TestCaseRole } from "./types";
 
-// Read-only view of the cases already in the dataset (amul-oan-api#552):
-// GET /api/test-cases/ answers {items} with every case that isn't archived, newest
-// first, with no paging or filters, so the screen fetches once and filters here.
+// The cases already in the dataset (amul-oan-api#552): GET /api/test-cases/ answers
+// {items} with every case that isn't archived, newest first, with no paging or filters,
+// so the screen fetches once and filters here. Editing and archiving are in edit.ts.
 
 type StoredTurn = {
 	role?: TestCaseRole;
@@ -17,6 +17,8 @@ type StoredTurn = {
 // run on the case.
 export type DatasetItem = {
 	id: string;
+	// When the case was last written. An edit sends it back, so one made on an older copy is refused.
+	updated_at?: string;
 	input?: {
 		source?: string;
 		submitted_by?: string;
@@ -31,6 +33,8 @@ export type DatasetItem = {
 	metadata?: {
 		received_at?: string;
 		label?: { category?: string; answer_type?: string };
+		// Edits, archives and restores, oldest first.
+		history?: Array<{ action?: string; by?: string; at?: string }>;
 	};
 };
 
@@ -38,6 +42,9 @@ export type DatasetItem = {
 export type DatasetRow = {
 	id: string;
 	receivedAt: string;
+	updatedAt: string;
+	// The latest edit, archive or restore, if any.
+	lastChange: { action: string; by: string; at: string } | null;
 	// The feature the labeller filed the case under. "" until it has run.
 	category: string;
 	answerType: string;
@@ -53,7 +60,8 @@ export type DatasetRow = {
 	language: string;
 	description: string;
 	otherTopic: string;
-	turns: Array<{ role: TestCaseRole; content: string; originalContent?: string }>;
+	// index: the turn's place in the stored case, which an edit names so the server keeps the rest of it.
+	turns: Array<{ index: number; role: TestCaseRole; content: string; originalContent?: string }>;
 };
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
@@ -62,10 +70,11 @@ const list = (value: unknown): string[] =>
 
 export function toRow(item: DatasetItem): DatasetRow {
 	const input = item.input ?? {};
-	const turns = (Array.isArray(input.turns) ? input.turns : []).flatMap((turn) =>
+	const turns = (Array.isArray(input.turns) ? input.turns : []).flatMap((turn, index) =>
 		turn && (turn.role === "user" || turn.role === "assistant")
 			? [
 					{
+						index,
 						role: turn.role,
 						content: text(turn.content),
 						...(typeof turn.original_content === "string"
@@ -76,9 +85,13 @@ export function toRow(item: DatasetItem): DatasetRow {
 			: []
 	);
 	const questions = turns.filter((turn) => turn.role === "user");
+	const history = Array.isArray(item.metadata?.history) ? item.metadata.history : [];
+	const last = history[history.length - 1];
 	return {
 		id: item.id,
 		receivedAt: text(item.metadata?.received_at),
+		updatedAt: text(item.updated_at),
+		lastChange: last ? { action: text(last.action), by: text(last.by), at: text(last.at) } : null,
 		category: text(item.metadata?.label?.category),
 		answerType: text(item.metadata?.label?.answer_type),
 		tags: list(input.tags),
