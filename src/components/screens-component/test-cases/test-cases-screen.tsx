@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Library, MessagesSquare, PenLine, Upload } from "lucide-react";
+import { ArrowLeft, Library, ListChecks, MessagesSquare, PenLine, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Label } from "@/components/ui/label";
@@ -15,8 +15,9 @@ import { BulkUpload } from "./bulk-upload";
 import { DatasetView } from "./dataset-view";
 import { DraftEditor } from "./draft-editor";
 import { FieldSelect } from "./field-select";
+import { RunsView } from "./runs-view";
 
-// Four tabs don't fit a phone with their icons, so the icons show from tablet width up.
+// Five tabs don't fit a phone with their icons, so the icons show from tablet width up.
 const TAB_TRIGGER_CLASS =
 	"min-h-10 flex-1 gap-1.5 rounded-full px-1 text-sm data-[state=active]:bg-white data-[state=active]:text-[#C53030] data-[state=active]:shadow-sm max-sm:[&_svg]:hidden sm:px-2";
 
@@ -130,13 +131,22 @@ export function TestCasesScreen() {
 								<Library className="size-4" />
 								Dataset
 							</TabsTrigger>
+							<TabsTrigger value="runs" className={TAB_TRIGGER_CLASS}>
+								<ListChecks className="size-4" />
+								Runs
+							</TabsTrigger>
 						</TabsList>
 					</div>
 				</div>
 
 				<div className="min-h-0 flex-1 overflow-y-auto">
-					{/* The dataset table uses the full width; the forms stay at reading width. */}
-					<div className={cn("mx-auto px-4 pt-4", tab === "dataset" ? "max-w-none" : "max-w-3xl")}>
+					{/* The dataset and runs tables use the full width; the forms stay at reading width. */}
+					<div
+						className={cn(
+							"mx-auto px-4 pt-4",
+							tab === "dataset" || tab === "runs" ? "max-w-none" : "max-w-3xl"
+						)}
+					>
 						{!options ? (
 							<div className="flex flex-col items-center gap-3 rounded-2xl border border-gray-200 bg-white px-6 py-10 text-center shadow-sm">
 								{optionsStatus === "error" ? (
@@ -161,8 +171,8 @@ export function TestCasesScreen() {
 							</div>
 						) : (
 							<>
-								{/* The dataset view only reads, so it needs no tester. */}
-								{tab !== "dataset" && (
+								{/* The dataset and runs views only read, so they need no tester. */}
+								{tab !== "dataset" && tab !== "runs" && (
 									<div className="mb-4 flex items-center gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
 										<Label
 											htmlFor="test-case-tester"
@@ -279,6 +289,10 @@ export function TestCasesScreen() {
 
 								<TabsContent value="dataset">
 									<DatasetView options={options} />
+								</TabsContent>
+
+								<TabsContent value="runs">
+									<RunsView options={options} />
 								</TabsContent>
 							</>
 						)}
