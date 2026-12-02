@@ -91,22 +91,27 @@ function toTurn(value: unknown): RunTurn {
 // Run names and case ids go in the path, so they are encoded; the trailing slash avoids a redirect.
 const runPath = (run: string) => `/api/evals/runs/${encodeURIComponent(run)}/`;
 
-// A 404 here is about runs, not about test cases being off, so it gets its own message.
-async function evalRequest<T>(path: string, notFound: string): Promise<T> {
+// The test-case messages speak of storing a test case, so these routes give their own for the
+// statuses they mean something else by (a 404 here is about runs, not test cases being off).
+async function evalRequest<T>(
+	path: string,
+	messages: Record<number, string>,
+	body?: unknown
+): Promise<T> {
 	try {
-		return await testCaseRequest<T>(path);
+		return await testCaseRequest<T>(path, body);
 	} catch (error) {
-		if (error instanceof TestCaseApiError && error.status === 404)
-			throw new TestCaseApiError(404, notFound);
+		const message = error instanceof TestCaseApiError ? messages[error.status] : undefined;
+		if (error instanceof TestCaseApiError && message)
+			throw new TestCaseApiError(error.status, message);
 		throw error;
 	}
 }
 
 export async function fetchRuns(): Promise<RunSummary[]> {
-	const { runs } = await evalRequest<{ runs?: unknown }>(
-		"/api/evals/runs/",
-		"Run results are not on this server yet."
-	);
+	const { runs } = await evalRequest<{ runs?: unknown }>("/api/evals/runs/", {
+		404: "Run results are not on this server yet."
+	});
 	return items(runs).map((raw) => {
 		const run = record(raw);
 		return { name: text(run.name), createdAt: text(run.created_at) };
@@ -114,7 +119,9 @@ export async function fetchRuns(): Promise<RunSummary[]> {
 }
 
 export async function fetchRun(run: string): Promise<RunDetail> {
-	const body = record(await evalRequest<unknown>(runPath(run), "This run is not on the server."));
+	const body = record(
+		await evalRequest<unknown>(runPath(run), { 404: "This run is not on the server." })
+	);
 	const means: RunDetail["means"] = {};
 	for (const [judge, raw] of Object.entries(record(record(body.summary).judges))) {
 		const mean = record(raw);
@@ -127,8 +134,77 @@ export async function fetchRun(run: string): Promise<RunDetail> {
 
 export async function fetchRunCase(run: string, caseId: string): Promise<RunTurn[]> {
 	const path = `${runPath(run)}cases/${encodeURIComponent(caseId)}/`;
-	const body = record(await evalRequest<unknown>(path, "This case is not in the run."));
+	const body = record(await evalRequest<unknown>(path, { 404: "This case is not in the run." }));
 	return items(body.turns).map(toTurn);
+}
+
+export type JudgeOption = { id: string; version: number | null };
+
+// A judge's verdict in a test run. score is "1" to "5", "not_applicable" or
+// "insufficient_evidence", or null when the judge didn't answer in its format.
+export type TestVerdict = { score: string | null; reason: string; promptVersion: number | null };
+
+export async function fetchJudges(): Promise<JudgeOption[]> {
+	const { judges } = await evalRequest<{ judges?: unknown }>("/api/evals/judges/", {
+		404: "Judges are not on this server yet."
+	});
+	return items(judges)
+		.map((raw) => {
+			const judge = record(raw);
+			return {
+				id: text(judge.id),
+				version: typeof judge.version === "number" ? judge.version : null
+			};
+		})
+		.filter((judge) => judge.id);
+}
+
+const JUDGE_MESSAGES: Record<number, string> = {
+	404: "This judge or case is not on the server.",
+	429: "Too many judge calls this hour. Try again later.",
+	503: "The judge did not answer. Try again."
+};
+
+// One judge on one case of a run, with the judge's latest prompt. The server saves nothing.
+export async function testJudge(run: string, caseId: string, judge: string): Promise<TestVerdict> {
+	const path = `${runPath(run)}cases/${encodeURIComponent(caseId)}/judge/`;
+	const body = record(await evalRequest<unknown>(path, JUDGE_MESSAGES, { judge }));
+	return {
+		score: typeof body.score === "string" ? body.score : null,
+		reason: text(body.reason),
+		promptVersion: typeof body.prompt_version === "number" ? body.prompt_version : null
+	};
+}
+
+export type TestResult = TestVerdict | { error: string };
+
+// A test run: the judge on each case, a few at a time. It stops early when shouldStop says so
+// or when the server's hourly cap is reached (the cases left get no result).
+export async function testJudgeOnCases(
+	run: string,
+	caseIds: string[],
+	judge: string,
+	// eslint-disable-next-line no-unused-vars
+	onResult: (caseId: string, result: TestResult) => void,
+	shouldStop: () => boolean,
+	parallel = 4
+): Promise<void> {
+	let next = 0;
+	let capped = false;
+	const worker = async () => {
+		while (next < caseIds.length && !capped && !shouldStop()) {
+			const caseId = caseIds[next++] as string;
+			try {
+				onResult(caseId, await testJudge(run, caseId, judge));
+			} catch (error) {
+				if (error instanceof TestCaseApiError && error.status === 429) capped = true;
+				onResult(caseId, {
+					error: error instanceof Error ? error.message : "The judge did not answer."
+				});
+			}
+		}
+	};
+	await Promise.all(Array.from({ length: Math.min(parallel, caseIds.length) }, worker));
 }
 
 // A judge id as a column title: user_sentiment -> "User sentiment".
@@ -178,4 +254,38 @@ export function filterRunRows(rows: RunRow[], filters: RunFilters): RunRow[] {
 	if (!filters.judge) return shown;
 	const score = (row: RunRow) => row.judges[filters.judge]?.score ?? Infinity;
 	return [...shown].sort((a, b) => score(a) - score(b));
+}
+
+// A test run's tally over the rows it has a result for. savedMean is the judge's saved mean on
+// the same cases, so the two compare; a case is "changed" when both are numbers and differ.
+export function testSummary(rows: RunRow[], judge: string, results: Record<string, TestResult>) {
+	const tested: number[] = [];
+	const saved: number[] = [];
+	let done = 0;
+	let changed = 0;
+	let notScored = 0;
+	let failed = 0;
+	for (const row of rows) {
+		const result = results[row.id];
+		if (!result) continue;
+		done++;
+		if ("error" in result || result.score === null) {
+			failed++;
+			continue;
+		}
+		const score = Number(result.score);
+		if (Number.isNaN(score)) {
+			notScored++;
+			continue;
+		}
+		tested.push(score);
+		const before = row.judges[judge]?.score;
+		if (before !== undefined) {
+			saved.push(before);
+			if (before !== score) changed++;
+		}
+	}
+	const mean = (values: number[]) =>
+		values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
+	return { done, mean: mean(tested), savedMean: mean(saved), changed, notScored, failed };
 }

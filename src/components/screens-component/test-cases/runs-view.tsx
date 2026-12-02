@@ -3,9 +3,11 @@ import {
 	AlertCircle,
 	Bot,
 	ChevronDown,
+	FlaskConical,
 	Loader2,
 	RefreshCw,
 	Search,
+	Square,
 	User,
 	Wrench,
 	X
@@ -18,17 +20,22 @@ import { filterChoices, optionLabel } from "@/lib/test-cases/dataset";
 import type { TestCaseOptions } from "@/lib/test-cases/options";
 import {
 	EMPTY_RUN_FILTERS,
+	fetchJudges,
 	fetchRun,
 	fetchRunCase,
 	fetchRuns,
 	filterRunRows,
 	judgeLabel,
+	testJudgeOnCases,
+	testSummary,
+	type JudgeOption,
 	type JudgeVerdict,
 	type RunDetail,
 	type RunFilters,
 	type RunRow,
 	type RunSummary,
-	type RunTurn
+	type RunTurn,
+	type TestResult
 } from "@/lib/test-cases/runs";
 import type { TestCaseOption } from "@/lib/test-cases/types";
 import { FieldSelect } from "./field-select";
@@ -49,6 +56,13 @@ const LANGUAGE_OPTIONS: TestCaseOption[] = Object.values(LANGUAGES).map(({ code,
 
 type Load = { status: "loading" | "ready" | "error"; error?: string };
 type CaseTurns = { status: "loading" | "ready" | "error"; turns?: RunTurn[]; error?: string };
+// A test run of one judge on the cases that were shown when it started.
+type TestRun = {
+	judge: string;
+	caseIds: string[];
+	results: Record<string, TestResult>;
+	running: boolean;
+};
 
 const dash = <span className="text-gray-400">—</span>;
 const message = (error: unknown, fallback: string) =>
@@ -61,34 +75,104 @@ function formatDate(value: string) {
 		: date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
-// 1-2 red, 3 amber, 4-5 green. The judge's reason is in the title and in the opened row.
-function Score({ verdict }: { verdict?: JudgeVerdict }) {
-	if (!verdict) return dash;
+// 1-2 red, 3 amber, 4-5 green; "n/a" when the judge doesn't score the case, "?" when it
+// didn't answer in its format. The judge's reason is in the title and in the opened row.
+function ScoreChip({ score, title }: { score: number | string | null; title: string }) {
+	const value = typeof score === "string" ? Number(score) : score;
+	const known = value !== null && !Number.isNaN(value);
 	return (
 		<span
-			title={verdict.reason}
+			title={title}
 			className={cn(
 				"inline-flex min-w-7 justify-center rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums",
-				verdict.score <= 2
-					? "bg-red-50 text-red-700"
-					: verdict.score < 4
-						? "bg-amber-50 text-amber-800"
-						: "bg-green-50 text-green-800"
+				!known
+					? "bg-gray-100 text-gray-600"
+					: value <= 2
+						? "bg-red-50 text-red-700"
+						: value < 4
+							? "bg-amber-50 text-amber-800"
+							: "bg-green-50 text-green-800"
 			)}
 		>
-			{verdict.score}
+			{known ? value : score === null ? "?" : "n/a"}
+		</span>
+	);
+}
+
+function Score({ verdict }: { verdict?: JudgeVerdict }) {
+	return verdict ? <ScoreChip score={verdict.score} title={verdict.reason} /> : dash;
+}
+
+// A case's test-run cell: the new score, and the saved one when they differ.
+function TestCell({
+	result,
+	saved,
+	waiting
+}: {
+	result?: TestResult;
+	saved?: number;
+	waiting: boolean;
+}) {
+	if (!result)
+		return waiting ? (
+			<Loader2 className="size-4 animate-spin text-gray-400" aria-label="Waiting" />
+		) : (
+			dash
+		);
+	if ("error" in result)
+		return (
+			<span title={result.error} className="text-xs font-semibold text-red-700">
+				Failed
+			</span>
+		);
+	const changed = saved !== undefined && result.score !== null && Number(result.score) !== saved;
+	return (
+		<span className="inline-flex items-center gap-1.5">
+			<ScoreChip score={result.score} title={result.reason} />
+			{changed && <span className="text-xs text-gray-500">was {saved}</span>}
 		</span>
 	);
 }
 
 // What the judges said about the case, then each turn as the run replayed it.
-function CaseDetail({ row, judges, state }: { row: RunRow; judges: string[]; state?: CaseTurns }) {
+function CaseDetail({
+	row,
+	judges,
+	state,
+	test
+}: {
+	row: RunRow;
+	judges: string[];
+	state?: CaseTurns;
+	test?: { judge: string; result: TestResult };
+}) {
 	const scored = judges.filter((judge) => row.judges[judge]);
 	return (
 		<div className="flex flex-col gap-4 px-1 py-2">
 			{row.description && (
 				<p className="text-sm text-gray-800">
 					<span className="font-semibold text-gray-900">What it checks:</span> {row.description}
+				</p>
+			)}
+			{test && (
+				<p className="flex gap-2 rounded-lg border border-dashed border-gray-300 bg-white px-3 py-2 text-sm text-gray-800">
+					{"error" in test.result ? (
+						<span className="text-red-700">
+							<span className="font-semibold">Test run, {judgeLabel(test.judge)}:</span>{" "}
+							{test.result.error}
+						</span>
+					) : (
+						<>
+							<ScoreChip score={test.result.score} title={test.result.reason} />
+							<span className="min-w-0 flex-1">
+								<span className="font-semibold text-gray-900">
+									Test run, {judgeLabel(test.judge)}
+									{test.result.promptVersion !== null && ` (prompt v${test.result.promptVersion})`}:
+								</span>{" "}
+								{test.result.reason || dash}
+							</span>
+						</>
+					)}
 				</p>
 			)}
 			{scored.length > 0 && (
@@ -177,6 +261,10 @@ export function RunsView({ options }: { options: TestCaseOptions }) {
 	const [openId, setOpenId] = useState<string | null>(null);
 	// The turns of each case opened so far in this run.
 	const [caseTurns, setCaseTurns] = useState<Record<string, CaseTurns>>({});
+	const [judgeOptions, setJudgeOptions] = useState<JudgeOption[]>([]);
+	const [testJudge, setTestJudge] = useState("");
+	const [test, setTest] = useState<TestRun | null>(null);
+	const stopTest = useRef(false);
 
 	// The run on screen. An answer for another run that comes in late is dropped, so a quick
 	// switch between runs never shows one run's rows or turns under another.
@@ -184,6 +272,8 @@ export function RunsView({ options }: { options: TestCaseOptions }) {
 
 	const openRun = (name: string) => {
 		shownRun.current = name;
+		stopTest.current = true;
+		setTest(null);
 		setRunName(name);
 		setOpenId(null);
 		setCaseTurns({});
@@ -213,6 +303,12 @@ export function RunsView({ options }: { options: TestCaseOptions }) {
 			);
 	};
 	useEffect(loadRuns, []);
+	// The judges in Langfuse, for the test run. Without them the run's own judges stand in.
+	useEffect(() => {
+		fetchJudges()
+			.then(setJudgeOptions)
+			.catch(() => setJudgeOptions([]));
+	}, []);
 
 	const toggle = (row: RunRow) => {
 		const open = openId === row.id;
@@ -241,6 +337,41 @@ export function RunsView({ options }: { options: TestCaseOptions }) {
 	const rows = detail?.cases ?? [];
 	const judges = Object.keys(detail?.means ?? {}).sort();
 	const shown = filterRunRows(rows, filters);
+	const testChoices = (
+		judgeOptions.length ? judgeOptions : judges.map((id) => ({ id, version: null }))
+	).map((judge) => ({
+		value: judge.id,
+		label:
+			judge.version === null ? judgeLabel(judge.id) : `${judgeLabel(judge.id)} · v${judge.version}`
+	}));
+	const tally = test ? testSummary(rows, test.judge, test.results) : null;
+
+	// Re-scores the cases shown with the judge's latest prompt, a few at a time. Nothing is saved.
+	const startTest = () => {
+		const judge = testJudge;
+		const run = runName;
+		const caseIds = shown.map((row) => row.id);
+		if (!judge || !run || caseIds.length === 0) return;
+		stopTest.current = false;
+		setTest({ judge, caseIds, results: {}, running: true });
+		void testJudgeOnCases(
+			run,
+			caseIds,
+			judge,
+			(caseId, result) => {
+				if (shownRun.current !== run) return;
+				setTest((current) =>
+					current?.judge === judge
+						? { ...current, results: { ...current.results, [caseId]: result } }
+						: current
+				);
+			},
+			() => stopTest.current || shownRun.current !== run
+		).finally(() => {
+			if (shownRun.current !== run) return;
+			setTest((current) => (current?.judge === judge ? { ...current, running: false } : current));
+		});
+	};
 	const filtered = Object.values(filters).some(Boolean);
 	const setFilter = (key: keyof RunFilters) => (value: string) =>
 		setFilters((current) => ({
@@ -297,7 +428,7 @@ export function RunsView({ options }: { options: TestCaseOptions }) {
 			choices: judges.map((judge) => ({ value: judge, label: judgeLabel(judge) }))
 		}
 	];
-	const columns = 4 + judges.length;
+	const columns = 4 + (test ? 1 : 0) + judges.length;
 
 	return (
 		<div className="flex flex-col gap-4 pb-6">
@@ -343,6 +474,59 @@ export function RunsView({ options }: { options: TestCaseOptions }) {
 							</div>
 						))}
 					</dl>
+				)}
+				{detail && load.status === "ready" && (
+					<div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-gray-300 px-3 py-2">
+						<FlaskConical className="size-4 shrink-0 text-[#C53030]" />
+						<span className="text-sm font-semibold text-gray-900">Test a judge</span>
+						<FieldSelect
+							id="test-judge"
+							ariaLabel="Judge to test"
+							value={testJudge}
+							onValueChange={setTestJudge}
+							options={testChoices}
+							placeholder="Choose a judge"
+							className="w-56 rounded-lg text-sm data-[size=default]:h-9"
+						/>
+						{test?.running ? (
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								onClick={() => {
+									stopTest.current = true;
+								}}
+								className="rounded-full"
+							>
+								<Square className="size-3.5" />
+								Stop
+							</Button>
+						) : (
+							<Button
+								type="button"
+								size="sm"
+								disabled={!testJudge || shown.length === 0}
+								onClick={startTest}
+								className="rounded-full bg-[#F65151] text-white hover:bg-[#D93B3B]"
+							>
+								Test run on {shown.length} {shown.length === 1 ? "case" : "cases"}
+							</Button>
+						)}
+						<p className="min-w-0 flex-1 basis-64 text-xs text-gray-600">
+							{test && tally
+								? [
+										`${judgeLabel(test.judge)}: ${tally.done} of ${test.caseIds.length} done`,
+										tally.mean !== null &&
+											`mean ${tally.mean.toFixed(2)}${tally.savedMean !== null ? ` (saved ${tally.savedMean.toFixed(2)})` : ""}`,
+										`${tally.changed} changed`,
+										tally.notScored > 0 && `${tally.notScored} not scored`,
+										tally.failed > 0 && `${tally.failed} failed`
+									]
+										.filter(Boolean)
+										.join(" · ")
+								: "Re-scores the cases shown with the judge's latest prompt, next to the saved score. Nothing is saved."}
+						</p>
+					</div>
 				)}
 			</section>
 
@@ -426,24 +610,30 @@ export function RunsView({ options }: { options: TestCaseOptions }) {
 								<col style={{ width: "9rem" }} />
 								<col style={{ width: "6rem" }} />
 								<col style={{ width: "6rem" }} />
+								{test && <col style={{ width: "8.5rem" }} />}
 								{judges.map((judge) => (
 									<col key={judge} style={{ width: "6.5rem" }} />
 								))}
 							</colgroup>
 							<thead className="bg-gray-50 text-xs text-gray-600">
 								<tr className="border-b border-gray-200">
-									{["Case", "Category", "Tester", "Language", ...judges.map(judgeLabel)].map(
-										(title) => (
-											<th
-												key={title}
-												scope="col"
-												className="truncate px-3 py-3 font-semibold"
-												title={title}
-											>
-												{title}
-											</th>
-										)
-									)}
+									{[
+										"Case",
+										"Category",
+										"Tester",
+										"Language",
+										...(test ? [`Test: ${judgeLabel(test.judge)}`] : []),
+										...judges.map(judgeLabel)
+									].map((title) => (
+										<th
+											key={title}
+											scope="col"
+											className="truncate px-3 py-3 font-semibold"
+											title={title}
+										>
+											{title}
+										</th>
+									))}
 								</tr>
 							</thead>
 							<tbody>
@@ -494,6 +684,15 @@ export function RunsView({ options }: { options: TestCaseOptions }) {
 													<td className="truncate px-3 py-2 text-gray-700">
 														{row.language ? optionLabel(LANGUAGE_OPTIONS, row.language) : dash}
 													</td>
+													{test && (
+														<td className="px-3 py-2">
+															<TestCell
+																result={test.results[row.id]}
+																saved={row.judges[test.judge]?.score}
+																waiting={test.running && test.caseIds.includes(row.id)}
+															/>
+														</td>
+													)}
 													{judges.map((judge) => (
 														<td key={judge} className="px-3 py-2">
 															<Score verdict={row.judges[judge]} />
@@ -503,7 +702,19 @@ export function RunsView({ options }: { options: TestCaseOptions }) {
 												{open && (
 													<tr className="border-b border-gray-100 bg-gray-50/60">
 														<td colSpan={columns} className="px-4 py-2">
-															<CaseDetail row={row} judges={judges} state={caseTurns[row.id]} />
+															<CaseDetail
+																row={row}
+																judges={judges}
+																state={caseTurns[row.id]}
+																test={
+																	test?.results[row.id]
+																		? {
+																				judge: test.judge,
+																				result: test.results[row.id] as TestResult
+																			}
+																		: undefined
+																}
+															/>
 														</td>
 													</tr>
 												)}
