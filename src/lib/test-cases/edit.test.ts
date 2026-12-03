@@ -1,15 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { TestCaseApiError } from "./api";
 import { toRow } from "./dataset";
 import { validateDraft } from "./draft";
 import { archiveCase, editBody, editFromRow, restoreCase, saveEdit } from "./edit";
-
-// api-service reads the saved token as soon as it is imported.
-const storage = vi.hoisted(() => {
-	const stub = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
-	vi.stubGlobal("localStorage", stub);
-	return stub;
-});
 
 const reply = (status: number, body: unknown) =>
 	vi.stubGlobal(
@@ -37,7 +30,6 @@ const row = toRow({
 });
 
 describe("editing a case", () => {
-	beforeEach(() => vi.stubGlobal("localStorage", storage));
 	afterEach(() => vi.unstubAllGlobals());
 
 	it("reads where each turn sits in the stored case, when it was written and the last change", () => {
@@ -64,9 +56,8 @@ describe("editing a case", () => {
 				{ id: "n2", role: "assistant" as const, content: "Rs 300." }
 			]
 		};
-		const body = editBody({ ...edit, draft }, row, "suraj", row.updatedAt);
+		const body = editBody({ ...edit, draft }, row, row.updatedAt);
 		expect(body).toEqual({
-			by: "suraj",
 			base: "2026-12-02T10:00:00+00:00",
 			description: "Farmer on ******3210 asks about the visit fee.",
 			case_types: [],
@@ -79,9 +70,9 @@ describe("editing a case", () => {
 				{ role: "assistant", content: "Rs 300." }
 			]
 		});
-		expect(
-			editBody({ ...edit, draft: { ...draft, language: "en" } }, row, "suraj", "b").language
-		).toBe("en");
+		expect(editBody({ ...edit, draft: { ...draft, language: "en" } }, row, "b").language).toBe(
+			"en"
+		);
 	});
 
 	it("allows answers in a row only where the case already came from a chat", () => {
@@ -94,31 +85,31 @@ describe("editing a case", () => {
 
 	it("puts an edit, archives and restores at the case's own path", async () => {
 		reply(200, { id: "case/1", status: "edited" });
-		await saveEdit("case/1", editBody(editFromRow(row), row, "suraj", row.updatedAt));
+		await saveEdit("case/1", editBody(editFromRow(row), row, row.updatedAt));
 		const [url, init] = vi.mocked(fetch).mock.calls[0] ?? [];
 		expect(String(url)).toMatch(/\/api\/test-cases\/case%2F1\/$/);
 		expect(init?.method).toBe("PUT");
 		reply(200, { id: "case/1", status: "archived" });
-		await archiveCase("case/1", "aayush");
+		await archiveCase("case/1");
 		expect(String(vi.mocked(fetch).mock.calls[0]?.[0])).toMatch(
 			/\/api\/test-cases\/case%2F1\/archive\/$/
 		);
-		expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0]?.[1]?.body))).toEqual({ by: "aayush" });
+		expect(vi.mocked(fetch).mock.calls[0]?.[1]?.method).toBe("POST");
 		reply(200, { id: "case/1", status: "restored" });
-		await restoreCase("case/1", "aayush");
+		await restoreCase("case/1");
 		expect(String(vi.mocked(fetch).mock.calls[0]?.[0])).toMatch(/\/restore\/$/);
 	});
 
 	it("says when the case changed meanwhile, and keeps the server's word on what to fix", async () => {
 		reply(409, { status: "error", detail: "Someone changed this test case since you opened it." });
-		await expect(archiveCase("x", "suraj")).rejects.toThrow(/changed since you opened it/);
+		await expect(archiveCase("x")).rejects.toThrow(/changed since you opened it/);
 		const loc = ["turns", 1, "content"];
 		reply(422, {
 			status: "error",
 			detail: "Turn 2 has [code]...",
 			errors: [{ loc, msg: "Turn 2 has [code]..." }]
 		});
-		const error = await saveEdit("x", editBody(editFromRow(row), row, "suraj", "b")).catch(
+		const error = await saveEdit("x", editBody(editFromRow(row), row, "b")).catch(
 			(e: unknown) => e
 		);
 		expect(error).toBeInstanceOf(TestCaseApiError);

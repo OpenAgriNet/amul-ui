@@ -11,7 +11,7 @@ import { TurnEditor } from "./turn-editor";
 /* eslint-disable no-unused-vars */
 type DraftEditorProps = {
 	draft: TestCaseDraft;
-	// The tester picked above the tabs; sent as submitted_by.
+	// The tester signed in; sent as submitted_by.
 	submittedBy: string;
 	onChange: (update: (draft: TestCaseDraft) => TestCaseDraft) => void;
 	onSubmitted: () => void;
@@ -28,13 +28,7 @@ export function DraftEditor({ draft, submittedBy, onChange, onSubmitted, onSubmi
 	const issuesRef = useRef<HTMLDivElement | null>(null);
 	useEffect(() => setServerIssues([]), [draft]);
 
-	const issues = useMemo<TestCaseIssue[]>(
-		() => [
-			...validateDraft(draft),
-			...(submittedBy ? [] : [{ level: "error" as const, message: "Choose your name in the Tester box at the top." }])
-		],
-		[draft, submittedBy]
-	);
+	const issues = useMemo<TestCaseIssue[]>(() => validateDraft(draft), [draft]);
 	const blocked = hasErrors(issues);
 	const shownIssues = [...(attempted ? issues : issues.filter((issue) => issue.level === "warning")), ...serverIssues];
 	const errorTurnIds = useMemo(

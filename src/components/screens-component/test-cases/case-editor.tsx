@@ -11,14 +11,12 @@ import { TurnEditor } from "./turn-editor";
 
 type CaseEditorProps = {
 	row: DatasetRow;
-	// The tester picked above the table; sent as by.
-	submittedBy: string;
 	onSaved: () => void;
 	onCancel: () => void;
 };
 
 // One case of the dataset, edited in place with the Write tab's editors.
-export function CaseEditor({ row, submittedBy, onSaved, onCancel }: CaseEditorProps) {
+export function CaseEditor({ row, onSaved, onCancel }: CaseEditorProps) {
 	const [edit, setEdit] = useState(() => editFromRow(row));
 	// The case as it was when editing began: saving over a newer copy is refused.
 	const [base] = useState(row.updatedAt);
@@ -33,18 +31,8 @@ export function CaseEditor({ row, submittedBy, onSaved, onCancel }: CaseEditorPr
 		setServerIssues([]);
 	};
 	const issues = useMemo<TestCaseIssue[]>(
-		() => [
-			...validateDraft(edit.draft, { answersInARow: row.source === "chat" }),
-			...(submittedBy
-				? []
-				: [
-						{
-							level: "error" as const,
-							message: "Choose your name in the Tester box above the table."
-						}
-					])
-		],
-		[edit.draft, row.source, submittedBy]
+		() => validateDraft(edit.draft, { answersInARow: row.source === "chat" }),
+		[edit.draft, row.source]
 	);
 	const shownIssues = [
 		...(attempted ? issues : issues.filter((issue) => issue.level === "warning")),
@@ -62,7 +50,7 @@ export function CaseEditor({ row, submittedBy, onSaved, onCancel }: CaseEditorPr
 		setSaving(true);
 		setServerIssues([]);
 		try {
-			await saveEdit(row.id, editBody(edit, row, submittedBy, base));
+			await saveEdit(row.id, editBody(edit, row, base));
 			onSaved();
 		} catch (error) {
 			const kept = activeTurns(edit.draft);

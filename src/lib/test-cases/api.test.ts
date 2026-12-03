@@ -1,15 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { submitTestCase, TestCaseApiError } from "./api";
 import { fetchTestCaseOptions } from "./options";
 import { buildPayload, emptyDraft } from "./draft";
 import { TEST_OPTIONS } from "./test-fixtures";
-
-// api-service reads the saved token as soon as it is imported.
-const storage = vi.hoisted(() => {
-	const stub = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
-	vi.stubGlobal("localStorage", stub);
-	return stub;
-});
 
 const toWire = ({ value, label, hint }: { value: string; label: string; hint: string }) => ({ id: value, label, hint });
 
@@ -19,7 +12,6 @@ const reply = (status: number, body: unknown) =>
 	vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: status < 400, status, json: async () => body }));
 
 describe("test case API", () => {
-	beforeEach(() => vi.stubGlobal("localStorage", storage));
 	afterEach(() => vi.unstubAllGlobals());
 
 	it("posts the body to /api/test-cases/ with a trailing slash and returns the id", async () => {

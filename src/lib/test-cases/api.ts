@@ -1,5 +1,5 @@
-import apiService from "@/lib/api-service";
 import { environment } from "@/lib/config/environment";
+import { testerToken } from "./sign-in";
 import type { SubmitTestCaseResult, TestCasePayload } from "./types";
 
 export type TestCaseFieldError = { loc: Array<string | number>; msg: string };
@@ -46,7 +46,7 @@ async function toError(response: Response): Promise<TestCaseApiError> {
 // page to /error and losing the draft.
 // A body makes it a POST unless method says otherwise (PUT for an edit).
 export async function testCaseRequest<T>(path: string, body?: unknown, method?: "PUT"): Promise<T> {
-	const token = apiService.getBearerToken();
+	const token = await testerToken();
 	let response: Response;
 	try {
 		response = await fetch(`${environment.apiUrl}${path}`, {

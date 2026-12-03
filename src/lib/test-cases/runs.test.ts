@@ -1,12 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-// runs.ts reaches api-service, which reads the saved token as soon as it is imported,
-// and again on each request.
-const storage = vi.hoisted(() => {
-	const stub = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
-	vi.stubGlobal("localStorage", stub);
-	return stub;
-});
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	EMPTY_RUN_FILTERS,
 	fetchJudges,
@@ -44,7 +36,6 @@ const row = (short: string, category: string, scores: Record<string, number>) =>
 	});
 
 describe("run results", () => {
-	beforeEach(() => vi.stubGlobal("localStorage", storage));
 	afterEach(() => vi.unstubAllGlobals());
 
 	it("reads the runs, a run and a case from /api/evals/ with encoded names", async () => {
