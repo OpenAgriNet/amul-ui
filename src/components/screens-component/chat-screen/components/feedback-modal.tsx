@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { X, Mic, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/components/LanguageProvider";
@@ -86,7 +87,10 @@ export function FeedbackModal({ open, onClose, onSubmit }: FeedbackModalProps) {
 		setMessage("");
 	};
 
-	return (
+	// AMUL-125: the answer card sits inside the chat's scroll area, and on iPhones a fixed
+	// overlay rendered there stayed boxed into that area, under the header and the input bar,
+	// so Submit could not be reached. Rendering into <body> takes it out of the chat layout.
+	return createPortal(
 		<div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
 			{/* Backdrop */}
 			<div
@@ -94,8 +98,8 @@ export function FeedbackModal({ open, onClose, onSubmit }: FeedbackModalProps) {
 				onClick={handleCancel}
 			/>
 
-			{/* Modal */}
-			<div className="relative w-full max-w-md sm:max-h-[90vh] bg-white rounded-t-3xl sm:rounded-3xl shadow-xl animate-in slide-in-from-bottom-4 sm:slide-in-from-bottom-0 duration-300 flex flex-col">
+			{/* Modal: capped on phones too, so the options scroll and the buttons stay on screen */}
+			<div className="relative w-full max-w-md max-h-[85svh] sm:max-h-[90vh] bg-white rounded-t-3xl sm:rounded-3xl shadow-xl animate-in slide-in-from-bottom-4 sm:slide-in-from-bottom-0 duration-300 flex flex-col">
 				{/* Header */}
 				<div className="flex items-center justify-between px-6 pt-6 pb-4 flex-shrink-0">
 					<h2 className="text-lg font-bold text-gray-900">{t("feedback.title")}</h2>
@@ -187,6 +191,7 @@ export function FeedbackModal({ open, onClose, onSubmit }: FeedbackModalProps) {
 					</Button>
 				</div>
 			</div>
-		</div>
+		</div>,
+		document.body
 	);
 }
