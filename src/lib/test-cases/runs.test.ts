@@ -183,15 +183,23 @@ describe("run results", () => {
 			b: { score: "not_applicable", reason: "out of scope", promptVersion: 3 },
 			c: { error: "Too many judge calls this hour. Try again later." }
 		});
+		// d has no saved score, so the means leave it out and compare the same cases.
 		const tally = testSummary(
-			[row("a", "", { brevity: 4 }), row("b", "", {}), row("c", "", {})].map((r, i) => ({
-				...r,
-				id: "abc"[i] as string
-			})),
+			[row("a", "", { brevity: 4 }), row("b", "", {}), row("c", "", {}), row("d", "", {})].map(
+				(r, i) => ({ ...r, id: "abcd"[i] as string })
+			),
 			"brevity",
-			results
+			{ ...results, d: { score: "5", reason: "", promptVersion: 3 } }
 		);
-		expect(tally).toEqual({ done: 3, mean: 2, savedMean: 4, changed: 1, notScored: 1, failed: 1 });
+		expect(tally).toEqual({
+			done: 4,
+			mean: 2,
+			savedMean: 4,
+			changed: 1,
+			unsaved: 1,
+			notScored: 1,
+			failed: 1
+		});
 
 		// Stop: nothing more is asked once it says so.
 		vi.mocked(fetch).mockClear();
