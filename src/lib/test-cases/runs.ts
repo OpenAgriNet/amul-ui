@@ -263,6 +263,7 @@ export function testSummary(rows: RunRow[], judge: string, results: Record<strin
 	const saved: number[] = [];
 	let done = 0;
 	let changed = 0;
+	let unsaved = 0;
 	let notScored = 0;
 	let failed = 0;
 	for (const row of rows) {
@@ -278,14 +279,17 @@ export function testSummary(rows: RunRow[], judge: string, results: Record<strin
 			notScored++;
 			continue;
 		}
-		tested.push(score);
+		// Both means take only the cases with a saved score too, so they compare like for like.
 		const before = row.judges[judge]?.score;
-		if (before !== undefined) {
-			saved.push(before);
-			if (before !== score) changed++;
+		if (before === undefined) {
+			unsaved++;
+			continue;
 		}
+		tested.push(score);
+		saved.push(before);
+		if (before !== score) changed++;
 	}
 	const mean = (values: number[]) =>
 		values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
-	return { done, mean: mean(tested), savedMean: mean(saved), changed, notScored, failed };
+	return { done, mean: mean(tested), savedMean: mean(saved), changed, unsaved, notScored, failed };
 }

@@ -265,6 +265,13 @@ export function RunsView({ options }: { options: TestCaseOptions }) {
 	const [testJudge, setTestJudge] = useState("");
 	const [test, setTest] = useState<TestRun | null>(null);
 	const stopTest = useRef(false);
+	// Leaving the tab stops a test run, so no judge is asked for a screen nobody sees.
+	useEffect(
+		() => () => {
+			stopTest.current = true;
+		},
+		[]
+	);
 
 	// The run on screen. An answer for another run that comes in late is dropped, so a quick
 	// switch between runs never shows one run's rows or turns under another.
@@ -519,6 +526,7 @@ export function RunsView({ options }: { options: TestCaseOptions }) {
 										tally.mean !== null &&
 											`mean ${tally.mean.toFixed(2)}${tally.savedMean !== null ? ` (saved ${tally.savedMean.toFixed(2)})` : ""}`,
 										`${tally.changed} changed`,
+										tally.unsaved > 0 && `${tally.unsaved} with no saved score`,
 										tally.notScored > 0 && `${tally.notScored} not scored`,
 										tally.failed > 0 && `${tally.failed} failed`
 									]
