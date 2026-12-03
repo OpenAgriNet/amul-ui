@@ -25,13 +25,15 @@ function stored(): Tokens | null {
 	}
 }
 
-// The server files cases under the first name, or else the username, in lower case.
+// The server files cases under the username, which is unique in the realm; the screen shows
+// the first name.
 function testerFrom(tokens: Tokens | null): Tester | null {
 	if (!tokens) return null;
 	try {
 		const claims = decodeJwt(tokens.access);
-		const name = String(claims.given_name || claims.preferred_username || "").trim();
-		return name ? { id: name.toLowerCase(), name } : null;
+		const username = String(claims.preferred_username || "").trim();
+		const name = String(claims.given_name || username).trim();
+		return username ? { id: username.toLowerCase(), name } : null;
 	} catch {
 		return null;
 	}
@@ -67,7 +69,9 @@ const base64url = (bytes: Uint8Array) =>
 		.replace(/\//g, "_")
 		.replace(/=+$/, "");
 
-async function requestTokens(form: Record<string, string>): Promise<void> {
+// from: the sign-in this asks for. If it ended or changed while the answer was on its way (a
+// sign-out during a renewal), the answer is dropped.
+async function requestTokens(form: Record<string, string>, from: Tokens | null): Promise<void> {
 	const { endpoint, clientId } = realm();
 	const response = await fetch(endpoint("token"), {
 		method: "POST",
@@ -82,6 +86,7 @@ async function requestTokens(form: Record<string, string>): Promise<void> {
 	if (!response.ok || !body.access_token || !body.refresh_token) {
 		throw new Error("Sign-in did not finish. Try again.");
 	}
+	if (tokens !== from) return;
 	keep({
 		access: body.access_token,
 		refresh: body.refresh_token,
@@ -138,12 +143,15 @@ export async function signIn(): Promise<void> {
 		if (!code) {
 			throw new Error(params.get("error_description") || "Sign-in did not finish. Try again.");
 		}
-		await requestTokens({
-			grant_type: "authorization_code",
-			code,
-			redirect_uri: redirectUri,
-			code_verifier: verifier
-		});
+		await requestTokens(
+			{
+				grant_type: "authorization_code",
+				code,
+				redirect_uri: redirectUri,
+				code_verifier: verifier
+			},
+			tokens
+		);
 	} catch (error) {
 		popup.close();
 		throw error;
@@ -157,8 +165,11 @@ let renewing: Promise<void> | null = null;
 export async function testerToken(): Promise<string | null> {
 	if (!tokens) return null;
 	if (tokens.expiresAt - Date.now() > 30_000) return tokens.access;
-	renewing ??= requestTokens({ grant_type: "refresh_token", refresh_token: tokens.refresh })
-		.catch(() => keep(null))
+	const from = tokens;
+	renewing ??= requestTokens({ grant_type: "refresh_token", refresh_token: from.refresh }, from)
+		.catch(() => {
+			if (tokens === from) keep(null);
+		})
 		.finally(() => {
 			renewing = null;
 		});

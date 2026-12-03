@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const ISSUER = "https://keycloak.test/auth/realms/amul";
 const jwt = (claims: object) =>
 	["e30", Buffer.from(JSON.stringify(claims)).toString("base64url"), "sig"].join(".");
-const tokens = (name: string, expiresIn = 300) => ({
-	access_token: jwt({ given_name: name }),
+const tokens = (name: string, username = name.toLowerCase(), expiresIn = 300) => ({
+	access_token: jwt({ given_name: name, preferred_username: username }),
 	refresh_token: `refresh-${name}`,
 	expires_in: expiresIn
 });
@@ -48,9 +48,9 @@ describe("tester sign-in", () => {
 		vi.useRealTimers();
 	});
 
-	it("signs in through a window with PKCE and files the tester under the first name", async () => {
+	it("signs in through a window with PKCE and files the tester under the username", async () => {
 		const { signIn, testerToken, useTester } = await loadModule();
-		vi.stubGlobal("fetch", reply(200, tokens("Suraj")));
+		vi.stubGlobal("fetch", reply(200, tokens("Suraj", "schahar")));
 		const signedIn = signIn();
 		await vi.waitFor(() => expect(popup.location.href).toContain(ISSUER));
 		const asked = new URL(popup.location.href);
@@ -74,8 +74,9 @@ describe("tester sign-in", () => {
 			client_id: "amul-test-cases"
 		});
 		expect(await sha256(form.code_verifier ?? "")).toBe(asked.searchParams.get("code_challenge"));
-		expect(useTester.getState().tester).toEqual({ id: "suraj", name: "Suraj" });
-		expect(await testerToken()).toBe(tokens("Suraj").access_token);
+		// Filed under the username, shown by the first name.
+		expect(useTester.getState().tester).toEqual({ id: "schahar", name: "Suraj" });
+		expect(await testerToken()).toBe(tokens("Suraj", "schahar").access_token);
 		expect(popup.close).toHaveBeenCalled();
 	});
 
@@ -97,6 +98,31 @@ describe("tester sign-in", () => {
 		vi.stubGlobal("fetch", reply(400, { error: "invalid_grant" }));
 		expect(await again.testerToken()).toBeNull();
 		expect(again.useTester.getState().tester).toBeNull();
+		expect(saved.has("test-case-sign-in")).toBe(false);
+	});
+
+	it("stays signed out when a renewal comes back after Sign out", async () => {
+		saved.set(
+			"test-case-sign-in",
+			JSON.stringify({ access: "old", refresh: "refresh-1", expiresAt: Date.now() })
+		);
+		const { signOut, testerToken, useTester } = await loadModule();
+		// eslint-disable-next-line no-unused-vars
+		let answer: (value: unknown) => void = () => {};
+		vi.stubGlobal(
+			"fetch",
+			vi.fn((url: string) =>
+				url.endsWith("/token")
+					? new Promise((resolve) => (answer = resolve))
+					: Promise.resolve({ ok: true, status: 204, json: async () => ({}) })
+			)
+		);
+		const renewal = testerToken();
+		await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+		signOut();
+		answer({ ok: true, status: 200, json: async () => tokens("Suraj") });
+		expect(await renewal).toBeNull();
+		expect(useTester.getState().tester).toBeNull();
 		expect(saved.has("test-case-sign-in")).toBe(false);
 	});
 
