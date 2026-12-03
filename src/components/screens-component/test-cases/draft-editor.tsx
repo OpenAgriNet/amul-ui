@@ -5,6 +5,7 @@ import { activeTurns, buildPayload, hasErrors, isTurnEdited, pairsOf, validateDr
 import { submitTestCase, TestCaseApiError } from "@/lib/test-cases/api";
 import type { TestCaseDraft, TestCaseIssue } from "@/lib/test-cases/types";
 import { DetailsForm } from "./details-form";
+import { DraftJudge } from "./draft-judge";
 import { TurnEditor } from "./turn-editor";
 
 /* eslint-disable no-unused-vars */
@@ -106,6 +107,8 @@ export function DraftEditor({ draft, submittedBy, onChange, onSubmitted, onSubmi
 				<h2 className="text-base font-semibold text-gray-900">About this test case</h2>
 				<DetailsForm draft={draft} onChange={onChange} showErrors={attempted} />
 			</section>
+
+			<DraftJudge draft={draft} />
 
 			{shownIssues.length > 0 && (
 				<div ref={issuesRef} role="status" className="flex flex-col gap-2">

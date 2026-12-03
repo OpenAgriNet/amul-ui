@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Library, ListChecks, MessagesSquare, PenLine, Upload } from "lucide-react";
+import {
+	ArrowLeft,
+	FilePlus2,
+	Library,
+	ListChecks,
+	MessagesSquare,
+	PenLine,
+	Upload
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Label } from "@/components/ui/label";
@@ -17,9 +25,12 @@ import { DraftEditor } from "./draft-editor";
 import { FieldSelect } from "./field-select";
 import { RunsView } from "./runs-view";
 
-// Five tabs don't fit a phone with their icons, so the icons show from tablet width up.
+// The tabs don't fit a phone with their icons, so the icons show from tablet width up.
 const TAB_TRIGGER_CLASS =
 	"min-h-10 flex-1 gap-1.5 rounded-full px-1 text-sm data-[state=active]:bg-white data-[state=active]:text-[#C53030] data-[state=active]:shadow-sm max-sm:[&_svg]:hidden sm:px-2";
+// One tab adds a test case: from the chat (the default), written by hand, or from a file.
+const ADD_MODES: TestCaseTab[] = ["chat", "manual", "bulk"];
+const MODE_CLASS = "min-h-9 gap-1.5 rounded-full px-4 text-sm";
 
 export function TestCasesScreen() {
 	const navigate = useNavigate();
@@ -83,6 +94,24 @@ export function TestCasesScreen() {
 		setToast({ message: "Test case submitted. Thank you!", type: "success" });
 	};
 	const onSubmitFailed = (message: string) => setToast({ message, type: "error" });
+	const adding = ADD_MODES.includes(tab);
+	const modeButton = (mode: TestCaseTab, Icon: typeof PenLine, label: string) => (
+		<Button
+			type="button"
+			variant="ghost"
+			aria-pressed={tab === mode}
+			onClick={() => setTab(mode)}
+			className={cn(
+				MODE_CLASS,
+				tab === mode
+					? "bg-white text-[#C53030] shadow-sm hover:bg-white hover:text-[#C53030]"
+					: "text-gray-600 hover:bg-transparent hover:text-gray-900"
+			)}
+		>
+			<Icon className="size-4" />
+			{label}
+		</Button>
+	);
 
 	return (
 		<div className="layout-gradient flex h-svh w-full flex-col overflow-hidden text-foreground">
@@ -108,24 +137,16 @@ export function TestCasesScreen() {
 			</header>
 
 			<Tabs
-				value={tab}
-				onValueChange={(value) => setTab(value as TestCaseTab)}
+				value={adding ? "add" : tab}
+				onValueChange={(value) => setTab(value === "add" ? "chat" : (value as TestCaseTab))}
 				className="min-h-0 flex-1 gap-0"
 			>
 				<div className="border-b border-[#E3E3E3] bg-white/70">
 					<div className="mx-auto max-w-3xl px-4 py-2">
 						<TabsList className="h-auto w-full rounded-full bg-gray-100 p-1">
-							<TabsTrigger value="chat" className={TAB_TRIGGER_CLASS}>
-								<MessagesSquare className="size-4" />
-								From chat
-							</TabsTrigger>
-							<TabsTrigger value="manual" className={TAB_TRIGGER_CLASS}>
-								<PenLine className="size-4" />
-								Write
-							</TabsTrigger>
-							<TabsTrigger value="bulk" className={TAB_TRIGGER_CLASS}>
-								<Upload className="size-4" />
-								Bulk upload
+							<TabsTrigger value="add" className={TAB_TRIGGER_CLASS}>
+								<FilePlus2 className="size-4" />
+								Add test case
 							</TabsTrigger>
 							<TabsTrigger value="dataset" className={TAB_TRIGGER_CLASS}>
 								<Library className="size-4" />
@@ -190,8 +211,43 @@ export function TestCasesScreen() {
 										/>
 									</div>
 								)}
-								<TabsContent value="chat">
-									{draftFromOtherChat && (
+								<TabsContent value="add" className="pb-4">
+									{tab === "bulk" ? (
+										<div className="mb-4">
+											<Button
+												type="button"
+												variant="ghost"
+												size="sm"
+												onClick={() => setTab("chat")}
+												className="text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+											>
+												<ArrowLeft className="size-4" />
+												Back to one test case
+											</Button>
+										</div>
+									) : (
+										<div className="mb-4 flex flex-wrap items-center gap-2">
+											<div
+												role="group"
+												aria-label="Where the conversation comes from"
+												className="flex rounded-full bg-gray-100 p-1"
+											>
+												{modeButton("chat", MessagesSquare, "From chat")}
+												{modeButton("manual", PenLine, "Write")}
+											</div>
+											<Button
+												type="button"
+												variant="ghost"
+												size="sm"
+												onClick={() => setTab("bulk")}
+												className="ml-auto text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+											>
+												<Upload className="size-4" />
+												Upload a file instead
+											</Button>
+										</div>
+									)}
+									{tab === "chat" && draftFromOtherChat && (
 										<div
 											role="status"
 											className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
@@ -214,7 +270,7 @@ export function TestCasesScreen() {
 											)}
 										</div>
 									)}
-									{chatDraft ? (
+									{tab !== "chat" ? null : chatDraft ? (
 										<DraftEditor
 											key={chatDraft.sessionId ?? "chat"}
 											draft={chatDraft}
@@ -252,39 +308,39 @@ export function TestCasesScreen() {
 											</>
 										</div>
 									)}
-								</TabsContent>
 
-								<TabsContent value="manual">
-									<DraftEditor
-										draft={writeDraft}
-										submittedBy={testerId}
-										onChange={(update) => updateDraft("manual", update)}
-										onSubmitted={onSubmitted("manual")}
-										onSubmitFailed={onSubmitFailed}
-									/>
-								</TabsContent>
+									{tab === "manual" && (
+										<DraftEditor
+											draft={writeDraft}
+											submittedBy={testerId}
+											onChange={(update) => updateDraft("manual", update)}
+											onSubmitted={onSubmitted("manual")}
+											onSubmitFailed={onSubmitFailed}
+										/>
+									)}
 
-								<TabsContent value="bulk" className="pb-4">
-									<BulkUpload
-										submittedBy={testerId}
-										options={options}
-										onFinished={({ submitted, failed, notSent }) =>
-											setToast(
-												failed > 0
-													? {
-															message:
-																notSent > 0
-																	? `${submitted} submitted, ${failed} failed, ${notSent} not sent. Fix the problem, then submit again.`
-																	: `${submitted} submitted, ${failed} failed. Try the failed ones again.`,
-															type: "error"
-														}
-													: {
-															message: `${submitted} test case${submitted === 1 ? "" : "s"} submitted. Thank you!`,
-															type: "success"
-														}
-											)
-										}
-									/>
+									{tab === "bulk" && (
+										<BulkUpload
+											submittedBy={testerId}
+											options={options}
+											onFinished={({ submitted, failed, notSent }) =>
+												setToast(
+													failed > 0
+														? {
+																message:
+																	notSent > 0
+																		? `${submitted} submitted, ${failed} failed, ${notSent} not sent. Fix the problem, then submit again.`
+																		: `${submitted} submitted, ${failed} failed. Try the failed ones again.`,
+																type: "error"
+															}
+														: {
+																message: `${submitted} test case${submitted === 1 ? "" : "s"} submitted. Thank you!`,
+																type: "success"
+															}
+												)
+											}
+										/>
+									)}
 								</TabsContent>
 
 								<TabsContent value="dataset">
