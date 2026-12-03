@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { X, Mic, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/components/LanguageProvider";
@@ -86,7 +87,10 @@ export function FeedbackModal({ open, onClose, onSubmit }: FeedbackModalProps) {
 		setMessage("");
 	};
 
-	return (
+	// Portalled to <body>: rendered in place, the sheet sat inside the message list's scroll
+	// area, and on phones it was clipped to that area, so the chat input bar covered its
+	// reason list and its Cancel / Submit buttons (AMUL-125).
+	return createPortal(
 		<div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
 			{/* Backdrop */}
 			<div
@@ -95,7 +99,7 @@ export function FeedbackModal({ open, onClose, onSubmit }: FeedbackModalProps) {
 			/>
 
 			{/* Modal */}
-			<div className="relative w-full max-w-md sm:max-h-[90vh] bg-white rounded-t-3xl sm:rounded-3xl shadow-xl animate-in slide-in-from-bottom-4 sm:slide-in-from-bottom-0 duration-300 flex flex-col">
+			<div className="relative w-full max-w-md max-h-[90dvh] sm:max-h-[90vh] bg-white rounded-t-3xl sm:rounded-3xl shadow-xl animate-in slide-in-from-bottom-4 sm:slide-in-from-bottom-0 duration-300 flex flex-col">
 				{/* Header */}
 				<div className="flex items-center justify-between px-6 pt-6 pb-4 flex-shrink-0">
 					<h2 className="text-lg font-bold text-gray-900">{t("feedback.title")}</h2>
@@ -187,6 +191,7 @@ export function FeedbackModal({ open, onClose, onSubmit }: FeedbackModalProps) {
 					</Button>
 				</div>
 			</div>
-		</div>
+		</div>,
+		document.body
 	);
 }
