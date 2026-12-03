@@ -721,6 +721,8 @@ export function DatasetView({ options }: { options: TestCaseOptions }) {
 													<td colSpan={columns.length} className="px-4 py-2">
 														{editingId === row.id ? (
 															<CaseEditor
+																// A newer copy after Refresh opens fresh, so its save is not refused again.
+																key={row.updatedAt}
 																row={row}
 																onSaved={() => {
 																	setEditingId(null);

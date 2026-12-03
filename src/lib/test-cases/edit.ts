@@ -74,7 +74,7 @@ const casePath = (id: string) => `/api/test-cases/${encodeURIComponent(id)}/`;
 
 const MESSAGES: Record<number, string> = {
 	404: "This test case is not on the server, or editing is not switched on there yet.",
-	409: "This test case changed since you opened it. Refresh the dataset and try again."
+	409: "This test case changed since you opened it. Copy your changes, then press Refresh: the latest copy opens here to edit again."
 };
 
 // The test-case messages speak of storing a new case, so these calls give their own for the
