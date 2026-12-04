@@ -102,3 +102,17 @@ describe("AG-UI replies and the no-answer message", () => {
 		expect(store.getState().toast?.message).toBe(enData.agui.errors.SESSION_BUSY);
 	});
 });
+
+describe("AG-UI input_method (AMUL-127)", () => {
+	it("the request says how the question was entered", async () => {
+		const sent: any[] = [];
+		vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+			sent.push(JSON.parse(String(init.body)));
+			return sse([{ type: "RUN_STARTED", threadId: "s1", runId: "r" }, { type: "RUN_FINISHED", threadId: "s1", runId: "r" }]);
+		});
+		await store.getState().sendText("what is FMD?", "en", "faq");
+		store.getState().setDraft("hello");
+		await store.getState().sendText("hello", "en");
+		expect(sent.map((b) => b.forwardedProps.input_method)).toEqual(["faq", "typed"]);
+	});
+});

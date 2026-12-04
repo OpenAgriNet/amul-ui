@@ -20,7 +20,7 @@ export default function SettingsPage() {
 	// FAQ items are quick prompts: tapping sends the question to the chat agent
 	// (answered live with the farmer's own data) and returns to the chat screen.
 	const askQuestion = (question: string) => {
-		sendText(question, language);
+		sendText(question, language, "faq");
 		navigate({ to: "/chat", search: (old) => old });
 	};
 
