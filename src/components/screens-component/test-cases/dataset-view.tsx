@@ -1,12 +1,15 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import {
 	AlertCircle,
+	Archive,
 	Bot,
 	ChevronDown,
 	ChevronLeft,
 	ChevronRight,
 	Loader2,
+	Pencil,
 	RefreshCw,
+	RotateCcw,
 	Search,
 	User,
 	X
@@ -32,8 +35,11 @@ import {
 	type DatasetFilters,
 	type DatasetRow
 } from "@/lib/test-cases/dataset";
+import { archiveCase, restoreCase } from "@/lib/test-cases/edit";
 import type { TestCaseOptions } from "@/lib/test-cases/options";
 import type { TestCaseOption } from "@/lib/test-cases/types";
+import { useTestCaseStore } from "@/hooks/store/test-cases";
+import { CaseEditor } from "./case-editor";
 import { FieldSelect } from "./field-select";
 
 // Radix Select can't hold an empty value, so "no filter" has a value of its own.
@@ -74,6 +80,13 @@ type Column = {
 /* eslint-enable no-unused-vars */
 
 const dash = <span className="text-gray-400">—</span>;
+const message = (error: unknown, fallback: string) =>
+	error instanceof Error ? error.message : fallback;
+// What a notice calls a case: its last question, cut short, or its short id.
+const caseName = (row: DatasetRow) =>
+	row.question
+		? `"${row.question.length > 80 ? `${row.question.slice(0, 80)}…` : row.question}"`
+		: row.id.slice(0, 8);
 // A case the labeller hasn't reached yet has no label, so the cell stays empty.
 const notLabelled = dash;
 
@@ -269,6 +282,17 @@ export function DatasetView({ options }: { options: TestCaseOptions }) {
 	const [openId, setOpenId] = useState<string | null>(null);
 	const [page, setPage] = useState(1);
 	const [pageSize, setPageSize] = useState(PAGE_SIZES[0] ?? 10);
+	// Edits and archives need the tester's name; it is the same one the other tabs use.
+	const submittedBy = useTestCaseStore((state) => state.submittedBy);
+	const setSubmittedBy = useTestCaseStore((state) => state.setSubmittedBy);
+	const testerId = options.testers.some((tester) => tester.id === submittedBy) ? submittedBy : "";
+	const [editingId, setEditingId] = useState<string | null>(null);
+	// The case an action is running on, the last action done (an archive can be undone), and a failure.
+	const [busyId, setBusyId] = useState<string | null>(null);
+	const [notice, setNotice] = useState<{ kind: "saved" | "archived"; row: DatasetRow } | null>(
+		null
+	);
+	const [actionError, setActionError] = useState("");
 
 	// Every case comes in one answer; the filters below run on it here.
 	const loadRows = () => {
@@ -286,6 +310,40 @@ export function DatasetView({ options }: { options: TestCaseOptions }) {
 			);
 	};
 	useEffect(loadRows, []);
+
+	const toggle = (row: DatasetRow) => {
+		// Closing a case being edited drops the edit.
+		setEditingId(null);
+		setOpenId(openId === row.id ? null : row.id);
+	};
+	// Archived cases leave the list at once; Langfuse keeps them and Undo puts one back.
+	const archive = (row: DatasetRow) => {
+		setBusyId(row.id);
+		setActionError("");
+		archiveCase(row.id, testerId)
+			.then(() => {
+				setRows((current) => current.filter((r) => r.id !== row.id));
+				setOpenId(null);
+				setNotice({ kind: "archived", row });
+			})
+			.catch((error: unknown) =>
+				setActionError(message(error, "Couldn't archive the case. Try again."))
+			)
+			.finally(() => setBusyId(null));
+	};
+	const undoArchive = (row: DatasetRow) => {
+		setBusyId(row.id);
+		setActionError("");
+		restoreCase(row.id, testerId)
+			.then(() => {
+				setNotice(null);
+				loadRows();
+			})
+			.catch((error: unknown) =>
+				setActionError(message(error, "Couldn't restore the case. Try again."))
+			)
+			.finally(() => setBusyId(null));
+	};
 
 	const shown = useMemo(() => filterRows(rows, filters), [rows, filters]);
 	// New filters or a new page size start again at page 1.
@@ -309,6 +367,13 @@ export function DatasetView({ options }: { options: TestCaseOptions }) {
 	}));
 	const unlabelled = { value: NOT_LABELLED, label: "No label yet" };
 	const isCategory = (id: string) => options.categories.some((option) => option.value === id);
+	const lastChange = (row: DatasetRow) => {
+		const change = row.lastChange;
+		if (!change?.action) return "";
+		const by = change.by ? ` by ${optionLabel(testers, change.by)}` : "";
+		const at = change.at ? `, ${formatDate(change.at)}` : "";
+		return `${change.action.charAt(0).toUpperCase()}${change.action.slice(1)}${by}${at}`;
+	};
 
 	const columns: Column[] = [
 		{
@@ -491,7 +556,61 @@ export function DatasetView({ options }: { options: TestCaseOptions }) {
 					<RefreshCw className={cn("size-4", load.status === "loading" && "animate-spin")} />
 					Refresh
 				</Button>
+				<FieldSelect
+					id="dataset-tester"
+					ariaLabel="Your name, for edits"
+					value={testerId}
+					onValueChange={setSubmittedBy}
+					options={testers}
+					placeholder="Tester: choose your name"
+					className="w-52 rounded-lg text-sm data-[size=default]:h-9"
+				/>
 			</section>
+
+			{notice && (
+				<div
+					role="status"
+					className="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-800 shadow-sm"
+				>
+					<span className="min-w-0 flex-1">
+						{notice.kind === "archived"
+							? `Archived ${caseName(notice.row)}. It is off the list; nothing was deleted.`
+							: `Saved your changes to ${caseName(notice.row)}.`}
+					</span>
+					{notice.kind === "archived" && (
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							onClick={() => undoArchive(notice.row)}
+							disabled={busyId === notice.row.id || !testerId}
+							className="rounded-full"
+						>
+							<RotateCcw className="size-4" />
+							Undo
+						</Button>
+					)}
+					<Button
+						type="button"
+						variant="ghost"
+						size="icon"
+						aria-label="Dismiss"
+						onClick={() => setNotice(null)}
+						className="size-8 text-gray-500 hover:bg-gray-100"
+					>
+						<X className="size-4" />
+					</Button>
+				</div>
+			)}
+			{actionError && (
+				<div
+					role="alert"
+					className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+				>
+					<AlertCircle className="size-4 shrink-0" />
+					<span className="min-w-0 flex-1">{actionError}</span>
+				</div>
+			)}
 
 			{load.status === "error" ? (
 				<div
@@ -577,7 +696,7 @@ export function DatasetView({ options }: { options: TestCaseOptions }) {
 									return (
 										<Fragment key={row.id}>
 											<tr
-												onClick={() => setOpenId(open ? null : row.id)}
+												onClick={() => toggle(row)}
 												className={cn(
 													// One height for every row: text is cut to one line (two for Question).
 													"h-16 cursor-pointer border-b border-gray-100 align-middle hover:bg-[#FFE2E2]/30",
@@ -593,7 +712,7 @@ export function DatasetView({ options }: { options: TestCaseOptions }) {
 																aria-expanded={open}
 																onClick={(event) => {
 																	event.stopPropagation();
-																	setOpenId(open ? null : row.id);
+																	toggle(row);
 																}}
 																className="flex w-full min-w-0 cursor-pointer items-start gap-1.5 text-left"
 															>
@@ -614,35 +733,89 @@ export function DatasetView({ options }: { options: TestCaseOptions }) {
 											{open && (
 												<tr className="border-b border-gray-100 bg-gray-50/60">
 													<td colSpan={columns.length} className="px-4 py-2">
-														<Turns
-															row={row}
-															details={[
-																{
-																	label: "Tags",
-																	value: row.tags
-																		.map((id) => optionLabel(options.tags, id))
-																		.join(", ")
-																},
-																{
-																	label: "Case type",
-																	value: row.caseTypes
-																		.map((id) => optionLabel(options.caseTypes, id))
-																		.join(", ")
-																},
-																{
-																	label: "Category",
-																	value: row.category
-																		? optionLabel(options.categories, row.category)
-																		: ""
-																},
-																{
-																	label: "Answer type",
-																	value: row.answerType
-																		? optionLabel(options.answerTypes, row.answerType)
-																		: ""
-																}
-															]}
-														/>
+														{editingId === row.id ? (
+															<CaseEditor
+																// A newer copy after Refresh opens fresh, so its save is not refused again.
+																key={row.updatedAt}
+																row={row}
+																submittedBy={testerId}
+																onSaved={() => {
+																	setEditingId(null);
+																	setNotice({ kind: "saved", row });
+																	loadRows();
+																}}
+																onCancel={() => setEditingId(null)}
+															/>
+														) : (
+															<>
+																<Turns
+																	row={row}
+																	details={[
+																		{
+																			label: "Tags",
+																			value: row.tags
+																				.map((id) => optionLabel(options.tags, id))
+																				.join(", ")
+																		},
+																		{
+																			label: "Case type",
+																			value: row.caseTypes
+																				.map((id) => optionLabel(options.caseTypes, id))
+																				.join(", ")
+																		},
+																		{
+																			label: "Category",
+																			value: row.category
+																				? optionLabel(options.categories, row.category)
+																				: ""
+																		},
+																		{
+																			label: "Answer type",
+																			value: row.answerType
+																				? optionLabel(options.answerTypes, row.answerType)
+																				: ""
+																		},
+																		{ label: "Last change", value: lastChange(row) }
+																	]}
+																/>
+																<div className="flex flex-wrap items-center gap-2 px-1 pb-2">
+																	<Button
+																		type="button"
+																		variant="outline"
+																		size="sm"
+																		disabled={!testerId || busyId === row.id}
+																		onClick={() => {
+																			setActionError("");
+																			setEditingId(row.id);
+																		}}
+																		className="rounded-full"
+																	>
+																		<Pencil className="size-4" />
+																		Edit
+																	</Button>
+																	<Button
+																		type="button"
+																		variant="outline"
+																		size="sm"
+																		disabled={!testerId || busyId === row.id}
+																		onClick={() => archive(row)}
+																		className="rounded-full text-red-700 hover:text-red-800"
+																	>
+																		{busyId === row.id ? (
+																			<Loader2 className="size-4 animate-spin" />
+																		) : (
+																			<Archive className="size-4" />
+																		)}
+																		Archive
+																	</Button>
+																	{!testerId && (
+																		<span className="text-xs text-gray-500">
+																			Choose your name in the Tester box above to edit or archive.
+																		</span>
+																	)}
+																</div>
+															</>
+														)}
 													</td>
 												</tr>
 											)}
