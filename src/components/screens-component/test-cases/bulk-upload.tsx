@@ -10,7 +10,7 @@ import { downloadTemplateXlsx, readXlsxRows } from "@/lib/test-cases/xlsx";
 
 /* eslint-disable no-unused-vars */
 type BulkUploadProps = {
-	// The tester picked above the tabs; sent as submitted_by on every case.
+	// The tester signed in; sent as submitted_by on every case.
 	submittedBy: string;
 	options: TestCaseOptions;
 	// notSent: cases left out because the run stopped early.
@@ -291,15 +291,13 @@ export function BulkUpload({ submittedBy, options, onFinished }: BulkUploadProps
 						<Button
 							type="button"
 							onClick={submitAll}
-							disabled={running || readyIds.length === 0 || !submittedBy}
+							disabled={running || readyIds.length === 0}
 							className="min-h-12 w-full rounded-full bg-[#F65151] text-base font-semibold text-white hover:bg-[#D93B3B]"
 						>
 							{running ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
 							{running
 								? "Submitting…"
-								: !submittedBy
-									? "Choose your name at the top"
-									: readyIds.length > 0
+								: readyIds.length > 0
 									? `Submit ${readyIds.length} test case${readyIds.length === 1 ? "" : "s"}`
 									: invalidCount > 0
 										? "Fix the file and upload it again"

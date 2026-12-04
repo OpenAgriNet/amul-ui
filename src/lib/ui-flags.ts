@@ -8,6 +8,8 @@ export type UiFlags = {
 	chatAgui: boolean;
 	// The per-message Debug panel (dev and previews with the debug view on).
 	debugView: boolean;
+	// Where the test-case screen signs testers in (a Keycloak realm and its public client).
+	testCaseLogin: { issuer: string; clientId: string } | null;
 };
 
 const FLAGS_TIMEOUT_MS = 3000;
@@ -17,7 +19,8 @@ export const useUiFlags = create<UiFlags>(() => ({
 	testCaseEntry: false,
 	doctorPersonaSelector: false,
 	chatAgui: false,
-	debugView: false
+	debugView: false,
+	testCaseLogin: null
 }));
 
 export const getUiFlags = (): UiFlags => useUiFlags.getState();
@@ -32,12 +35,17 @@ export function loadUiFlags(): Promise<UiFlags> {
 		try {
 			const response = await fetch(`${environment.apiUrl}/api/ui-flags/`, { signal: AbortSignal.timeout(FLAGS_TIMEOUT_MS) });
 			if (!response.ok) throw new Error(`HTTP ${response.status}`);
-			const { test_case_entry, doctor_persona_selector, chat_agui_enabled, debug_view } = (await response.json()) as Record<string, unknown>;
+			const { test_case_entry, doctor_persona_selector, chat_agui_enabled, debug_view, test_case_login } = (await response.json()) as Record<string, unknown>;
+			const login = (test_case_login ?? {}) as Record<string, unknown>;
 			useUiFlags.setState({
 				testCaseEntry: test_case_entry === true,
 				doctorPersonaSelector: doctor_persona_selector === true,
 				chatAgui: chat_agui_enabled === true,
-				debugView: debug_view === true
+				debugView: debug_view === true,
+				testCaseLogin:
+					typeof login.issuer === "string" && typeof login.client_id === "string"
+						? { issuer: login.issuer, clientId: login.client_id }
+						: null
 			});
 		} catch (error) {
 			console.warn("UI flags unavailable, leaving the flagged features off", error);

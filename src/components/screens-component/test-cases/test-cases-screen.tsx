@@ -5,25 +5,26 @@ import {
 	FilePlus2,
 	Library,
 	ListChecks,
+	LogOut,
 	MessagesSquare,
 	PenLine,
 	Upload
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Toast, type ToastType } from "@/components/screens-component/chat-screen/components/toast";
 import { useLanguage } from "@/components/LanguageProvider";
 import { useChatStore } from "@/hooks/store/chat";
 import { useTestCaseStore, type TestCaseTab } from "@/hooks/store/test-cases";
 import { turnsFromChat } from "@/lib/test-cases/draft";
+import { signOut, useTester } from "@/lib/test-cases/sign-in";
 import { useTestCaseOptions } from "@/hooks/store/test-cases/options";
 import { BulkUpload } from "./bulk-upload";
 import { DatasetView } from "./dataset-view";
 import { DraftEditor } from "./draft-editor";
-import { FieldSelect } from "./field-select";
 import { RunsView } from "./runs-view";
+import { SignInCard } from "./sign-in-card";
 
 // The tabs don't fit a phone with their icons, so the icons show from tablet width up.
 const TAB_TRIGGER_CLASS =
@@ -41,8 +42,6 @@ export function TestCasesScreen() {
 	const {
 		tab,
 		setTab,
-		submittedBy,
-		setSubmittedBy,
 		chatDraft,
 		chatDraftEdited,
 		manualDraft,
@@ -60,9 +59,11 @@ export function TestCasesScreen() {
 	const options = useTestCaseOptions((s) => s.options);
 	const optionsError = useTestCaseOptions((s) => s.error);
 	const loadOptions = useTestCaseOptions((s) => s.load);
+	// Every list and case needs the tester signed in.
+	const tester = useTester((s) => s.tester);
 	useEffect(() => {
-		void loadOptions();
-	}, [loadOptions]);
+		if (tester) void loadOptions();
+	}, [tester, loadOptions]);
 	// The Write tab starts in the app language and the chat's persona; the tester can change both.
 	const writeDraft = useMemo(
 		() => ({
@@ -72,9 +73,6 @@ export function TestCasesScreen() {
 		}),
 		[manualDraft, language, persona]
 	);
-	const testers = options?.testers ?? [];
-	// A saved tester who is no longer on the list has to choose again.
-	const testerId = testers.some((tester) => tester.id === submittedBy) ? submittedBy : "";
 	// The chat draft follows the chat: new messages join it and keep the edits made.
 	// A new draft takes the app language; an existing one keeps its own.
 	const chatMeta = () => ({ sessionId, language, persona });
@@ -133,6 +131,22 @@ export function TestCasesScreen() {
 						<h1 className="truncate text-lg font-bold text-gray-900">Add test cases</h1>
 						<p className="truncate text-xs text-gray-500">For the Amul AI testing dataset</p>
 					</div>
+					{tester && (
+						<div className="ml-auto flex min-w-0 items-center gap-1">
+							<span className="truncate text-sm font-medium text-gray-700">{tester.name}</span>
+							<Button
+								type="button"
+								variant="ghost"
+								size="sm"
+								aria-label="Sign out"
+								onClick={signOut}
+								className="shrink-0 text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+							>
+								<LogOut className="size-4" />
+								<span className="max-sm:hidden">Sign out</span>
+							</Button>
+						</div>
+					)}
 				</div>
 			</header>
 
@@ -168,12 +182,14 @@ export function TestCasesScreen() {
 							tab === "dataset" || tab === "runs" ? "max-w-none" : "max-w-3xl"
 						)}
 					>
-						{!options ? (
+						{!tester ? (
+							<SignInCard />
+						) : !options ? (
 							<div className="flex flex-col items-center gap-3 rounded-2xl border border-gray-200 bg-white px-6 py-10 text-center shadow-sm">
 								{optionsStatus === "error" ? (
 									<>
 										<p className="text-base font-semibold text-gray-900">
-											Couldn't load the tester and test type lists
+											Couldn't load the test type lists
 										</p>
 										<p className="max-w-md text-sm text-gray-600">
 											{optionsError ?? "Check your connection and sign-in, then try again."}
@@ -192,25 +208,6 @@ export function TestCasesScreen() {
 							</div>
 						) : (
 							<>
-								{/* The dataset and runs views only read, so they need no tester. */}
-								{tab !== "dataset" && tab !== "runs" && (
-									<div className="mb-4 flex items-center gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
-										<Label
-											htmlFor="test-case-tester"
-											className="shrink-0 text-sm font-semibold text-gray-900"
-										>
-											Tester <span className="text-[#F65151]">*</span>
-										</Label>
-										<FieldSelect
-											id="test-case-tester"
-											value={testerId}
-											onValueChange={setSubmittedBy}
-											options={testers.map((tester) => ({ value: tester.id, label: tester.label }))}
-											placeholder="Choose your name"
-											className="flex-1"
-										/>
-									</div>
-								)}
 								<TabsContent value="add" className="pb-4">
 									{tab === "bulk" ? (
 										<div className="mb-4">
@@ -274,7 +271,7 @@ export function TestCasesScreen() {
 										<DraftEditor
 											key={chatDraft.sessionId ?? "chat"}
 											draft={chatDraft}
-											submittedBy={testerId}
+											submittedBy={tester.id}
 											onChange={(update) => updateDraft("chat", update)}
 											onSubmitted={onSubmitted("chat")}
 											onSubmitFailed={onSubmitFailed}
@@ -312,7 +309,7 @@ export function TestCasesScreen() {
 									{tab === "manual" && (
 										<DraftEditor
 											draft={writeDraft}
-											submittedBy={testerId}
+											submittedBy={tester.id}
 											onChange={(update) => updateDraft("manual", update)}
 											onSubmitted={onSubmitted("manual")}
 											onSubmitFailed={onSubmitFailed}
@@ -321,7 +318,7 @@ export function TestCasesScreen() {
 
 									{tab === "bulk" && (
 										<BulkUpload
-											submittedBy={testerId}
+											submittedBy={tester.id}
 											options={options}
 											onFinished={({ submitted, failed, notSent }) =>
 												setToast(

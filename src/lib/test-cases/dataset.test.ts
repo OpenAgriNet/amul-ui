@@ -1,9 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
-
-// dataset.ts reaches api-service, which reads the saved token as soon as it is imported.
-vi.hoisted(() =>
-	vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} })
-);
+import { describe, expect, it } from "vitest";
 import {
 	EMPTY_FILTERS,
 	filterChoices,

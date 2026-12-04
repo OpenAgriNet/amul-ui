@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Sign-in</title>
+	</head>
+	<body style="font-family: system-ui, sans-serif; padding: 24px">
+		<p>You can close this window.</p>
+		<script>
+			// The test-case screen's sign-in window lands here from Keycloak. The screen
+			// (src/lib/test-cases/sign-in.ts) takes the answer and closes this window.
+			new BroadcastChannel("test-case-sign-in").postMessage(window.location.search);
+		</script>
+	</body>
+</html>

@@ -5,9 +5,9 @@ import { OTHER_TAG_VALUE } from "./taxonomy";
 import type { TestCaseDraft } from "./types";
 
 // Editing, archiving and restoring a case of the dataset (amul-oan-api PUT /api/test-cases/{id}/,
-// POST .../archive/ and .../restore/). Any tester can, and the server notes who and when. The
-// text comes from the masked list: the server puts the hidden numbers and codes back, so a
-// ******1234 or [code] left in place stays the number or code it was.
+// POST .../archive/ and .../restore/). Any tester can, and the server notes who, from the
+// sign-in, and when. The text comes from the masked list: the server puts the hidden numbers
+// and codes back, so a ******1234 or [code] left in place stays the number or code it was.
 
 export type CaseEdit = {
 	draft: TestCaseDraft;
@@ -40,7 +40,6 @@ export function editFromRow(row: DatasetRow): CaseEdit {
 }
 
 export type EditBody = {
-	by: string;
 	base: string;
 	description: string;
 	case_types: string[];
@@ -53,10 +52,9 @@ export type EditBody = {
 
 // What PUT sends. base is the case's updatedAt when the edit began. Language and persona go
 // only when changed, so a case that had none keeps none.
-export function editBody(edit: CaseEdit, row: DatasetRow, by: string, base: string): EditBody {
+export function editBody(edit: CaseEdit, row: DatasetRow, base: string): EditBody {
 	const { draft, from } = edit;
 	return {
-		by,
 		base,
 		description: draft.description.trim(),
 		case_types: draft.caseTypes,
@@ -98,10 +96,10 @@ export function saveEdit(id: string, body: EditBody): Promise<void> {
 }
 
 // Takes the case off the list. Nothing is deleted: restoreCase puts it back.
-export function archiveCase(id: string, by: string): Promise<void> {
-	return caseRequest(`${casePath(id)}archive/`, { by });
+export function archiveCase(id: string): Promise<void> {
+	return caseRequest(`${casePath(id)}archive/`, {});
 }
 
-export function restoreCase(id: string, by: string): Promise<void> {
-	return caseRequest(`${casePath(id)}restore/`, { by });
+export function restoreCase(id: string): Promise<void> {
+	return caseRequest(`${casePath(id)}restore/`, {});
 }

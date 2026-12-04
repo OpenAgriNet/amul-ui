@@ -38,7 +38,6 @@ import {
 import { archiveCase, restoreCase } from "@/lib/test-cases/edit";
 import type { TestCaseOptions } from "@/lib/test-cases/options";
 import type { TestCaseOption } from "@/lib/test-cases/types";
-import { useTestCaseStore } from "@/hooks/store/test-cases";
 import { CaseEditor } from "./case-editor";
 import { FieldSelect } from "./field-select";
 
@@ -282,10 +281,6 @@ export function DatasetView({ options }: { options: TestCaseOptions }) {
 	const [openId, setOpenId] = useState<string | null>(null);
 	const [page, setPage] = useState(1);
 	const [pageSize, setPageSize] = useState(PAGE_SIZES[0] ?? 10);
-	// Edits and archives need the tester's name; it is the same one the other tabs use.
-	const submittedBy = useTestCaseStore((state) => state.submittedBy);
-	const setSubmittedBy = useTestCaseStore((state) => state.setSubmittedBy);
-	const testerId = options.testers.some((tester) => tester.id === submittedBy) ? submittedBy : "";
 	const [editingId, setEditingId] = useState<string | null>(null);
 	// The case an action is running on, the last action done (an archive can be undone), and a failure.
 	const [busyId, setBusyId] = useState<string | null>(null);
@@ -320,7 +315,7 @@ export function DatasetView({ options }: { options: TestCaseOptions }) {
 	const archive = (row: DatasetRow) => {
 		setBusyId(row.id);
 		setActionError("");
-		archiveCase(row.id, testerId)
+		archiveCase(row.id)
 			.then(() => {
 				setRows((current) => current.filter((r) => r.id !== row.id));
 				setOpenId(null);
@@ -334,7 +329,7 @@ export function DatasetView({ options }: { options: TestCaseOptions }) {
 	const undoArchive = (row: DatasetRow) => {
 		setBusyId(row.id);
 		setActionError("");
-		restoreCase(row.id, testerId)
+		restoreCase(row.id)
 			.then(() => {
 				setNotice(null);
 				loadRows();
@@ -556,15 +551,6 @@ export function DatasetView({ options }: { options: TestCaseOptions }) {
 					<RefreshCw className={cn("size-4", load.status === "loading" && "animate-spin")} />
 					Refresh
 				</Button>
-				<FieldSelect
-					id="dataset-tester"
-					ariaLabel="Your name, for edits"
-					value={testerId}
-					onValueChange={setSubmittedBy}
-					options={testers}
-					placeholder="Tester: choose your name"
-					className="w-52 rounded-lg text-sm data-[size=default]:h-9"
-				/>
 			</section>
 
 			{notice && (
@@ -583,7 +569,7 @@ export function DatasetView({ options }: { options: TestCaseOptions }) {
 							variant="outline"
 							size="sm"
 							onClick={() => undoArchive(notice.row)}
-							disabled={busyId === notice.row.id || !testerId}
+							disabled={busyId === notice.row.id}
 							className="rounded-full"
 						>
 							<RotateCcw className="size-4" />
@@ -738,7 +724,6 @@ export function DatasetView({ options }: { options: TestCaseOptions }) {
 																// A newer copy after Refresh opens fresh, so its save is not refused again.
 																key={row.updatedAt}
 																row={row}
-																submittedBy={testerId}
 																onSaved={() => {
 																	setEditingId(null);
 																	setNotice({ kind: "saved", row });
@@ -783,7 +768,7 @@ export function DatasetView({ options }: { options: TestCaseOptions }) {
 																		type="button"
 																		variant="outline"
 																		size="sm"
-																		disabled={!testerId || busyId === row.id}
+																		disabled={busyId === row.id}
 																		onClick={() => {
 																			setActionError("");
 																			setEditingId(row.id);
@@ -797,7 +782,7 @@ export function DatasetView({ options }: { options: TestCaseOptions }) {
 																		type="button"
 																		variant="outline"
 																		size="sm"
-																		disabled={!testerId || busyId === row.id}
+																		disabled={busyId === row.id}
 																		onClick={() => archive(row)}
 																		className="rounded-full text-red-700 hover:text-red-800"
 																	>
@@ -808,11 +793,6 @@ export function DatasetView({ options }: { options: TestCaseOptions }) {
 																		)}
 																		Archive
 																	</Button>
-																	{!testerId && (
-																		<span className="text-xs text-gray-500">
-																			Choose your name in the Tester box above to edit or archive.
-																		</span>
-																	)}
 																</div>
 															</>
 														)}
