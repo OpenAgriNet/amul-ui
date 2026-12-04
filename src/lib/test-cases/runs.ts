@@ -93,7 +93,10 @@ function toTurn(value: unknown): RunTurn {
 const runPath = (run: string) => `/api/evals/runs/${encodeURIComponent(run)}/`;
 
 // The test-case messages speak of storing a test case, so these routes give their own for the
-// statuses they mean something else by (a 404 here is about runs, not test cases being off).
+// statuses they mean something else by (a 404 here is about runs, not test cases being off; a
+// 503 is a read that failed, for instance when Langfuse can't give a run's cases as they were).
+const READ_FAILED = "Run results can't be read right now. Try again in a moment.";
+
 async function evalRequest<T>(
 	path: string,
 	messages: Record<number, string>,
@@ -102,7 +105,10 @@ async function evalRequest<T>(
 	try {
 		return await testCaseRequest<T>(path, body);
 	} catch (error) {
-		const message = error instanceof TestCaseApiError ? messages[error.status] : undefined;
+		const message =
+			error instanceof TestCaseApiError
+				? (messages[error.status] ?? (error.status === 503 ? READ_FAILED : undefined))
+				: undefined;
 		if (error instanceof TestCaseApiError && message)
 			throw new TestCaseApiError(error.status, message);
 		throw error;
