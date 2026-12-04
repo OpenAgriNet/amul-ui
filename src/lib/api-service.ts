@@ -1,6 +1,7 @@
 import axios, { AxiosInstance, AxiosResponse } from 'axios';
 import { environment } from '@/lib/config/environment';
 import type { ChatPersona } from '@/lib/chat-persona';
+import type { InputMethod } from '@/lib/input-method';
 
 export interface LocationData {
   latitude: number;
@@ -144,7 +145,9 @@ class ApiService {
     sourceLang: string,
     targetLang: string,
     onStreamData?: (data: string) => void,
-    persona?: ChatPersona
+    persona?: ChatPersona,
+    onTraceId?: (traceId: string) => void,
+    inputMethod?: InputMethod
   ): Promise<ChatResponse> {
     try {
       this.refreshAuthToken();
@@ -160,6 +163,8 @@ class ApiService {
         source_lang: resolvedSourceLang,
         target_lang: resolvedTargetLang,
         ...(persona && { persona }),
+        // AMUL-127: how the farmer entered the question, recorded on the turn (amul.input_method).
+        ...(inputMethod && { input_method: inputMethod }),
         ...(this.locationData && { location: `${this.locationData.latitude},${this.locationData.longitude}` })
       };
 
@@ -191,6 +196,10 @@ class ApiService {
           }
           throw new Error(`HTTP error! status: ${response.status}`);
         }
+
+        // Read before the stream so the id is known while the answer is still arriving.
+        const traceId = response.headers.get('X-Trace-Id');
+        if (traceId && onTraceId) onTraceId(traceId);
 
         const reader = response.body?.getReader();
         if (!reader) {

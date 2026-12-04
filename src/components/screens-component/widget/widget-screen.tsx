@@ -161,7 +161,7 @@ export function WidgetScreen({ hostId }: WidgetScreenProps) {
 				isTranscribing={isTranscribing}
 				isAssistantTyping={isAssistantTyping}
 				suggestions={advisoryQuestions}
-				onSuggestionClick={(question) => sendText(question, language)}
+				onSuggestionClick={(question) => sendText(question, language, "suggestion")}
 			/>
 		</div>
 	);

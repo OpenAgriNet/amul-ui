@@ -31,7 +31,7 @@ useEffect(() => {
 	// FAQ items are quick prompts: tapping sends the question to the chat agent
 	// (answered live with the farmer's own data) and closes the drawer.
 	const askQuestion = (question: string) => {
-		sendText(question, language);
+		sendText(question, language, "faq");
 		onOpenChange(false);
 	};
 
