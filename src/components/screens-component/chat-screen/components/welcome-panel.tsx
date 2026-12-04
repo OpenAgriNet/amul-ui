@@ -14,10 +14,10 @@ type WelcomePanelProps = {
 
 import { useLanguage } from "@/components/LanguageProvider";
 
-export function WelcomePanel({ onAction, actions, persona = "farmer" }: WelcomePanelProps) {
+// The greeting lines with the call/WhatsApp icon anchored to the phone number.
+// Shared with the dev home renditions (home-designs.tsx), which change only the alignment.
+export function WelcomeGreeting({ isDoctor = false, className = "text-center" }: { isDoctor?: boolean; className?: string }) {
 	const { t } = useLanguage();
-	const isDoctor = persona === "doctor";
-
 	// Last line of the welcome text is the contact ("call / WhatsApp") line and
 	// gets the configurable call+chat icon (see config.json `contactIcon`).
 	const welcomeLines = (isDoctor
@@ -32,34 +32,41 @@ export function WelcomePanel({ onAction, actions, persona = "farmer" }: WelcomeP
 	// start of the sentence. Matches Gujarati and Latin digits, with hyphens.
 	const numberMatch = contactLine?.match(/[0-9૦-૯][0-9૦-૯-]{7,}/);
 	return (
+		<div className={className}>
+			<div className="text-xs leading-snug font-medium text-foreground sm:text-xl sm:leading-normal">
+				{introLines.map((line) => (
+					<div key={line}>{line}</div>
+				))}
+				{contactLine && (isDoctor ? (
+					<div>{contactLine}</div>
+				) : numberMatch?.index !== undefined ? (
+					<div>
+						{contactLine.slice(0, numberMatch.index)}
+						<span className="inline-flex items-center gap-1.5 whitespace-nowrap align-middle">
+							<ContactIcon className="h-4 w-4 shrink-0 sm:h-6 sm:w-6" />
+							<span>{numberMatch[0]}</span>
+						</span>
+						{contactLine.slice(numberMatch.index + numberMatch[0].length)}
+					</div>
+				) : (
+					<div className="flex items-center justify-center gap-2">
+						<ContactIcon className="h-4 w-4 shrink-0 sm:h-6 sm:w-6" />
+						<span>{contactLine}</span>
+					</div>
+				))}
+			</div>
+		</div>
+	);
+}
+
+export function WelcomePanel({ onAction, actions, persona = "farmer" }: WelcomePanelProps) {
+	const isDoctor = persona === "doctor";
+	return (
 		<div className="flex w-full flex-col items-center px-2 py-1.5 sm:px-4 sm:py-4">
 			{/* Greeting. AMUL-72 moved the animated logo and the "Amul AI" wordmark
 			    into the sticky header, and tightened the type scale on phones, so
 			    the question list below starts near the top of a mobile screen. */}
-			<div className="mb-1.5 text-center sm:mb-4">
-				<div className="text-xs leading-snug font-medium text-foreground sm:text-xl sm:leading-normal">
-					{introLines.map((line) => (
-						<div key={line}>{line}</div>
-					))}
-					{contactLine && (isDoctor ? (
-						<div>{contactLine}</div>
-					) : numberMatch?.index !== undefined ? (
-						<div>
-							{contactLine.slice(0, numberMatch.index)}
-							<span className="inline-flex items-center gap-1.5 whitespace-nowrap align-middle">
-								<ContactIcon className="h-4 w-4 shrink-0 sm:h-6 sm:w-6" />
-								<span>{numberMatch[0]}</span>
-							</span>
-							{contactLine.slice(numberMatch.index + numberMatch[0].length)}
-						</div>
-					) : (
-						<div className="flex items-center justify-center gap-2">
-							<ContactIcon className="h-4 w-4 shrink-0 sm:h-6 sm:w-6" />
-							<span>{contactLine}</span>
-						</div>
-					))}
-				</div>
-			</div>
+			<WelcomeGreeting isDoctor={isDoctor} className="mb-1.5 text-center sm:mb-4" />
 
 			{/* Cards List (Full width as per image 1). AMUL-78: on phones the cards sit
 			    12px apart and are at least 44px tall so each one is an easy tap target,

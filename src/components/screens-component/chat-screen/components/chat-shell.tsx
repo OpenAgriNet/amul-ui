@@ -2,12 +2,15 @@ import { useEffect } from "react";
 import { useChatStore, type QuickAction } from "@/hooks/store/chat";
 import { MessageList } from "./message-list";
 import { WelcomePanel } from "./welcome-panel";
+import { HomeChatPage, HomeDataFirst, HomeRailSlab } from "./home-designs";
 import type { ChatMessage } from "./bubbles/chat-types";
 import { useLanguage } from "@/components/LanguageProvider";
 import { useAuth } from "@/contexts/AuthContext";
 import { Loader } from "@/components";
 import { startAnonymousSessionIfNeeded } from "@/lib/anonymous-bootstrap";
 import { authState } from "@/hooks/store/auth";
+import { resolveHomeDesign, useHomeDesignStore } from "@/lib/home-design";
+import { useUiFlags } from "@/lib/ui-flags";
 
 // Stable empty list for the question-list view, so MessageList's effects
 // (scroll-to-top, telemetry) don't re-run on every store update while it shows.
@@ -26,6 +29,9 @@ export function ChatShell() {
 	const generateQuickActions = useChatStore((s) => s.generateQuickActions);
 	const sessionId = useChatStore((s) => s.sessionId);
 	const persona = useChatStore((s) => s.persona);
+	// Dev only: the header's "Home design" selector, behind the persona-selector flag.
+	const selectorOn = useUiFlags((s) => s.doctorPersonaSelector);
+	const homeDesign = resolveHomeDesign(useHomeDesignStore((s) => s.design), selectorOn && persona === "farmer");
 
 	// AMUL-78: the welcome list also comes back over an existing conversation
 	// (header back button / pill above the input). The messages stay in the
@@ -76,7 +82,10 @@ export function ChatShell() {
 					onQuickReply={(payload) => sendQuickReply(payload, language)}
 					welcome={
 						showWelcome ? (
-							<WelcomePanel actions={quickActions} onAction={handleWelcomeAction} persona={persona} />
+							homeDesign === "a" ? <HomeRailSlab />
+							: homeDesign === "b" ? <HomeDataFirst />
+							: homeDesign === "c" ? <HomeChatPage />
+							: <WelcomePanel actions={quickActions} onAction={handleWelcomeAction} persona={persona} />
 						) : null
 					}
 				/>

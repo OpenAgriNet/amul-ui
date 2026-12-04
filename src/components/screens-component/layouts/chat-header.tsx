@@ -8,6 +8,7 @@ import { LANGUAGES } from "@/components/screens-component/chat-screen/config";
 import { LanguageSelectionDropdown } from "@/components/screens-component/chat-screen/components/language-selection-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { ChatPersona } from "@/lib/chat-persona";
+import { HOME_DESIGN_OPTIONS, type HomeDesign } from "@/lib/home-design";
 
 /* eslint-disable no-unused-vars */
 export type ChatHeaderProps = {
@@ -24,6 +25,10 @@ export type ChatHeaderProps = {
 	showPersonaSelector?: boolean;
 	persona?: ChatPersona;
 	onPersonaChange?: (persona: ChatPersona) => void;
+	// Dev testing: switch between the home page renditions. Same gate as the persona selector.
+	showHomeDesignSelector?: boolean;
+	homeDesign?: HomeDesign;
+	onHomeDesignChange?: (design: HomeDesign) => void;
 	// Only passed when the test-case entry flag is on.
 	onOpenTestCases?: () => void;
 };
@@ -49,6 +54,32 @@ function PersonaSelector({
 		</Select>
 	);
 }
+
+// Same control as PersonaSelector, so testers find both in one place.
+function HomeDesignSelector({
+	design,
+	onDesignChange,
+	className,
+}: {
+	design: HomeDesign;
+	onDesignChange?: (design: HomeDesign) => void;
+	className?: string;
+}) {
+	return (
+		<Select value={design} onValueChange={(value) => onDesignChange?.(value as HomeDesign)}>
+			<SelectTrigger size="sm" aria-label="Home design" className={className}>
+				<SelectValue />
+			</SelectTrigger>
+			<SelectContent position="popper" align="end">
+				{HOME_DESIGN_OPTIONS.map((option) => (
+					<SelectItem key={option.value} value={option.value}>
+						{option.label}
+					</SelectItem>
+				))}
+			</SelectContent>
+		</Select>
+	);
+}
 /* eslint-enable no-unused-vars */
 
 export function ChatHeader(props: ChatHeaderProps) {
@@ -61,6 +92,9 @@ export function ChatHeader(props: ChatHeaderProps) {
 		showPersonaSelector = false,
 		persona = "farmer",
 		onPersonaChange,
+		showHomeDesignSelector = false,
+		homeDesign = "current",
+		onHomeDesignChange,
 		onBack,
 		backDisabled = false,
 		onOpenTestCases,
@@ -119,6 +153,13 @@ export function ChatHeader(props: ChatHeaderProps) {
 							persona={persona}
 							onPersonaChange={onPersonaChange}
 							className="hidden w-37 min-w-27.5 shrink rounded-full sm:flex"
+						/>
+					)}
+					{showHomeDesignSelector && (
+						<HomeDesignSelector
+							design={homeDesign}
+							onDesignChange={onHomeDesignChange}
+							className="hidden w-44 min-w-27.5 shrink rounded-full sm:flex"
 						/>
 					)}
 					{/* User Profile Button */}
@@ -187,13 +228,22 @@ export function ChatHeader(props: ChatHeaderProps) {
 					</Button>
 				</div>
 			</div>
-			{showPersonaSelector && (
-				<div className="flex justify-end px-4 pb-2 sm:hidden">
-					<PersonaSelector
-						persona={persona}
-						onPersonaChange={onPersonaChange}
-						className="w-full"
-					/>
+			{(showPersonaSelector || showHomeDesignSelector) && (
+				<div className="flex justify-end gap-2 px-4 pb-2 sm:hidden">
+					{showPersonaSelector && (
+						<PersonaSelector
+							persona={persona}
+							onPersonaChange={onPersonaChange}
+							className="min-w-0 flex-1"
+						/>
+					)}
+					{showHomeDesignSelector && (
+						<HomeDesignSelector
+							design={homeDesign}
+							onDesignChange={onHomeDesignChange}
+							className="min-w-0 flex-1"
+						/>
+					)}
 				</div>
 			)}
 			</div>
