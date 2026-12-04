@@ -77,7 +77,7 @@ function formatDate(value: string) {
 
 // 1-2 red, 3 amber, 4-5 green; "n/a" when the judge doesn't score the case, "?" when it
 // didn't answer in its format. The judge's reason is in the title and in the opened row.
-function ScoreChip({ score, title }: { score: number | string | null; title: string }) {
+export function ScoreChip({ score, title }: { score: number | string | null; title: string }) {
 	const value = typeof score === "string" ? Number(score) : score;
 	const known = value !== null && !Number.isNaN(value);
 	return (

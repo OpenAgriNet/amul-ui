@@ -1,4 +1,5 @@
 import { TestCaseApiError, testCaseRequest } from "./api";
+import type { TestCaseRole } from "./types";
 
 // Results of the weekly golden-set runs (amul-oan-api /api/evals/, read-only). A run
 // replays every case on dev and the judges score each case's last reply. A run's rows
@@ -178,15 +179,36 @@ const JUDGE_MESSAGES: Record<number, string> = {
 	503: "The judge did not answer. Try again."
 };
 
-// One judge on one case of a run, with the judge's latest prompt. The server saves nothing.
-export async function testJudge(run: string, caseId: string, judge: string): Promise<TestVerdict> {
-	const path = `${runPath(run)}cases/${encodeURIComponent(caseId)}/judge/`;
-	const body = record(await evalRequest<unknown>(path, JUDGE_MESSAGES, { judge }));
+function toVerdict(value: unknown): TestVerdict {
+	const body = record(value);
 	return {
 		score: typeof body.score === "string" ? body.score : null,
 		reason: text(body.reason),
 		promptVersion: typeof body.prompt_version === "number" ? body.prompt_version : null
 	};
+}
+
+// One judge on one case of a run, with the judge's latest prompt. The server saves nothing.
+export async function testJudge(run: string, caseId: string, judge: string): Promise<TestVerdict> {
+	const path = `${runPath(run)}cases/${encodeURIComponent(caseId)}/judge/`;
+	return toVerdict(await evalRequest<unknown>(path, JUDGE_MESSAGES, { judge }));
+}
+
+// One judge on a conversation it is given, like a draft being written: its answers are judged
+// as the bot's replies. The server saves nothing.
+export async function judgeConversation(
+	judge: string,
+	turns: Array<{ role: TestCaseRole; content: string }>,
+	language: string,
+	persona: string
+): Promise<TestVerdict> {
+	const messages = {
+		...JUDGE_MESSAGES,
+		400: "The judge can't read this conversation: it needs a question and an answer, and at most 40,000 characters."
+	};
+	return toVerdict(
+		await evalRequest<unknown>("/api/evals/judge/", messages, { judge, turns, language, persona })
+	);
 }
 
 export type TestResult = TestVerdict | { error: string };
