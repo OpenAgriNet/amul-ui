@@ -14,6 +14,7 @@ import {
 	fetchRunCase,
 	fetchRuns,
 	filterRunRows,
+	judgeConversation,
 	judgeLabel,
 	testJudgeOnCases,
 	testSummary,
@@ -222,5 +223,34 @@ describe("run results", () => {
 			() => true
 		);
 		expect(fetch).not.toHaveBeenCalled();
+	});
+
+	it("judges a conversation it is given and says why it can't read one", async () => {
+		reply({ judge: "brevity", score: "2", reason: "Gives no amount.", prompt_version: 3 });
+		const turns = [
+			{ role: "user" as const, content: "Fee?" },
+			{ role: "assistant" as const, content: "Ask your society." }
+		];
+		await expect(judgeConversation("brevity", turns, "gu", "farmer")).resolves.toEqual({
+			score: "2",
+			reason: "Gives no amount.",
+			promptVersion: 3
+		});
+		expect(calledUrl()).toMatch(/\/api\/evals\/judge\/$/);
+		const init = vi.mocked(fetch).mock.calls[0]?.[1];
+		expect(init?.method).toBe("POST");
+		expect(JSON.parse(String(init?.body))).toEqual({
+			judge: "brevity",
+			turns,
+			language: "gu",
+			persona: "farmer"
+		});
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({ ok: false, status: 400, json: async () => ({ detail: "x" }) })
+		);
+		await expect(judgeConversation("brevity", turns, "gu", "farmer")).rejects.toThrow(
+			/needs a question and an answer/
+		);
 	});
 });
