@@ -14,6 +14,7 @@ import { FarmerAlert } from "@/components/screens-component/chat-screen/componen
 import { useAuth } from "@/contexts/AuthContext";
 import { useUserProfile } from "@/hooks/apis/profile";
 import { loadUiFlags, useUiFlags } from "@/lib/ui-flags";
+import { useHomeDesignStore } from "@/lib/home-design";
 
 const OPEN_FAQ_PANEL_EVENT = "open-faq-panel";
 
@@ -40,6 +41,8 @@ function ChatLayout() {
 	const openQuestionList = useChatStore((s) => s.openQuestionList);
 	const closeQuestionList = useChatStore((s) => s.closeQuestionList);
 	const navigate = useNavigate();
+	const homeDesign = useHomeDesignStore((s) => s.design);
+	const setHomeDesign = useHomeDesignStore((s) => s.setDesign);
 
 	const { language, t } = useLanguage();
 	const flags = useUiFlags();
@@ -136,6 +139,9 @@ function ChatLayout() {
 				showPersonaSelector={flags.doctorPersonaSelector}
 				persona={persona}
 				onPersonaChange={setPersona}
+				showHomeDesignSelector={flags.doctorPersonaSelector && persona === "farmer"}
+				homeDesign={homeDesign}
+				onHomeDesignChange={setHomeDesign}
 				onOpenTestCases={flags.testCaseEntry ? openTestCases : undefined}
 			/>
 
