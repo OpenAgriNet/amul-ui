@@ -108,7 +108,7 @@ describe("feedback", () => {
 		await useChatStore.getState().submitMessageFeedback(reply!.id, false, "Wrong answer");
 
 		expect(mocks.logFeedbackEvent).toHaveBeenCalledTimes(1);
-		const args = mocks.logFeedbackEvent.mock.calls[0];
+		const args = mocks.logFeedbackEvent.mock.calls[0] ?? [];
 		expect(args[3]).toBe("dislike");
 		expect(args.at(-1)).toBe(TRACE_ID);
 	});
