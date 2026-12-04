@@ -113,6 +113,14 @@ describe("run results", () => {
 		await expect(fetchRunCase("run 1", "c")).rejects.toThrow(
 			"Run results can't be read right now."
 		);
+		// A case edited since the run with no copy from then: the row and the case say so.
+		answer(409);
+		await expect(fetchRunCase("run 1", "c")).rejects.toThrow(
+			"Langfuse has no copy of it from then"
+		);
+		expect(toRunRow({ id: "c", status: "NO_RUN_COPY", judges: {} }).description).toMatch(
+			/^Edited since this run/
+		);
 	});
 
 	it("filters a run and, with a judge picked, puts its lowest scores first", () => {
