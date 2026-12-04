@@ -100,14 +100,18 @@ describe("run results", () => {
 		]);
 	});
 
-	it("says run results are missing on a 404, not that test cases are off", async () => {
-		vi.stubGlobal(
-			"fetch",
-			vi
-				.fn()
-				.mockResolvedValue({ ok: false, status: 404, json: async () => ({ detail: "Not Found" }) })
-		);
+	it("says run results are missing on a 404, or unreadable on a 503, not that test cases are off", async () => {
+		const answer = (status: number) =>
+			vi.stubGlobal(
+				"fetch",
+				vi.fn().mockResolvedValue({ ok: false, status, json: async () => ({ detail: "x" }) })
+			);
+		answer(404);
 		await expect(fetchRuns()).rejects.toThrow("Run results are not on this server yet.");
+		answer(503);
+		await expect(fetchRunCase("run 1", "c")).rejects.toThrow(
+			"Run results can't be read right now."
+		);
 	});
 
 	it("filters a run and, with a judge picked, puts its lowest scores first", () => {
