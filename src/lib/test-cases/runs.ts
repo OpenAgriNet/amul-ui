@@ -55,6 +55,10 @@ function toJudges(value: unknown): Record<string, JudgeVerdict> {
 	return judges;
 }
 
+// A case edited since the run that Langfuse has no copy of from then: the server sends no text of
+// today's for it, and says so with this status.
+const NO_RUN_COPY = "Edited since this run, and Langfuse has no copy of it from then.";
+
 export function toRunRow(value: unknown): RunRow {
 	const row = record(value);
 	return {
@@ -64,7 +68,7 @@ export function toRunRow(value: unknown): RunRow {
 		tester: text(row.tester),
 		language: text(row.language),
 		persona: text(row.persona),
-		description: text(row.description),
+		description: row.status === "NO_RUN_COPY" ? NO_RUN_COPY : text(row.description),
 		judges: toJudges(row.judges)
 	};
 }
@@ -140,7 +144,9 @@ export async function fetchRun(run: string): Promise<RunDetail> {
 
 export async function fetchRunCase(run: string, caseId: string): Promise<RunTurn[]> {
 	const path = `${runPath(run)}cases/${encodeURIComponent(caseId)}/`;
-	const body = record(await evalRequest<unknown>(path, { 404: "This case is not in the run." }));
+	const body = record(
+		await evalRequest<unknown>(path, { 404: "This case is not in the run.", 409: NO_RUN_COPY })
+	);
 	return items(body.turns).map(toTurn);
 }
 
@@ -167,6 +173,7 @@ export async function fetchJudges(): Promise<JudgeOption[]> {
 
 const JUDGE_MESSAGES: Record<number, string> = {
 	404: "This judge or case is not on the server.",
+	409: NO_RUN_COPY,
 	429: "Too many judge calls this hour. Try again later.",
 	503: "The judge did not answer. Try again."
 };
